@@ -1,0 +1,56 @@
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: talent
+      POSTGRES_PASSWORD: talent
+      POSTGRES_DB: talent
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U talent -d talent"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://talent:talent@db:5432/talent
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  ui:
+    build: .
+    command: ["streamlit", "run", "src/talent_agent/ui/streamlit_app.py", "--server.address=0.0.0.0", "--server.port=8501"]
+    env_file: .env
+    environment:
+      API_URL: http://api:8000
+    ports:
+      - "8501:8501"
+    depends_on:
+      - api
+
+  # Remote MCP endpoint for ChatGPT / remote clients: http://localhost:8765/mcp
+  mcp:
+    build: .
+    command: ["talent-agent", "mcp", "--transport", "http", "--host", "0.0.0.0", "--port", "8765",
+              "--allow-dir", "/app/sample_data"]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://talent:talent@db:5432/talent
+    ports:
+      - "8765:8765"
+    depends_on:
+      db:
+        condition: service_healthy
+    profiles: ["mcp"]
+
+volumes:
+  pgdata:

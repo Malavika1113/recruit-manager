@@ -1,0 +1,9 @@
+{
+  "servers": {
+    "talent-agent": {
+      "type": "stdio",
+      "command": "uv",
+      "args": ["--directory", "${workspaceFolder}", "run", "talent-agent", "mcp"]
+    }
+  }
+}

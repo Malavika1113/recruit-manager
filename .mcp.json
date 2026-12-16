@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "talent-agent": {
+      "type": "stdio",
+      "command": "uv",
+      "args": ["run", "talent-agent", "mcp"]
+    }
+  }
+}

@@ -1,0 +1,28 @@
+Marcus Okafor
+Backend Developer
+marcus.okafor@example.com | +353 1 555 0199 | github.com/mokafor-example
+Dublin, Ireland
+
+PROFILE
+Python developer with 4 years of experience in web backends and data tooling. Enjoys clean APIs and testing.
+
+WORK EXPERIENCE
+
+Backend Developer, TicketNest (Sep 2022 - Present)
+- Build and maintain Django and Django REST Framework services for event ticketing.
+- Wrote PostgreSQL migrations and added indexes for slow reporting queries.
+- Package services with Docker; deployments run on a managed Kubernetes cluster maintained by the platform team.
+- Added Celery workers backed by Redis for email and PDF generation.
+
+Junior Python Developer, DataMint (Jan 2021 - Aug 2022)
+- Wrote Python scripts and Flask APIs for internal reporting.
+- Built dashboards in Metabase on top of PostgreSQL.
+
+TECHNICAL SKILLS
+Python, Django, DRF, Flask, PostgreSQL, Redis, Celery, Docker, pytest, Git, Linux
+
+EDUCATION
+BSc (Hons) Software Development, Technological University Dublin, 2020
+
+PROJECTS
+- Built a personal finance tracker with FastAPI and SQLite.

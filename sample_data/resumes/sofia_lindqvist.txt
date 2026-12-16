@@ -1,0 +1,30 @@
+Sofia Lindqvist
+Platform & Data Engineer
+sofia.lindqvist@example.com | +46 8 555 012 34 | linkedin.com/in/sofia-lindqvist-example
+Stockholm, Sweden
+
+SUMMARY
+Engineer with 7 years across data engineering and platform teams. Strong in streaming systems, Go and Python,
+cloud infrastructure and developer tooling.
+
+EXPERIENCE
+
+Senior Data Engineer, Nordic Mobility AB (2020 - Present)
+- Own streaming ingestion with Apache Kafka and Kafka Streams (Java/Go) for 15M vehicle telemetry events per day.
+- Write Python data services and Airflow DAGs; expose aggregated data via an internal gRPC API written in Go.
+- Run workloads on Kubernetes (GKE) and manage infrastructure with Terraform.
+- Mentor two junior engineers and run the team's design review process.
+
+Data Engineer, Spotlight Media (2017 - 2020)
+- Built batch pipelines in Python and Spark on AWS EMR, writing to S3 and Redshift.
+- Maintained a MySQL reporting database and wrote complex SQL.
+
+SKILLS
+Python, Go, Java, Kafka, Kafka Streams, Airflow, Spark, Kubernetes, GKE, Terraform, AWS (S3, EMR, Redshift),
+MySQL, BigQuery, gRPC, Docker
+
+EDUCATION
+MSc Computer Science, KTH Royal Institute of Technology, 2017
+
+TALKS
+- "Backpressure in telemetry pipelines", Kafka Summit Europe 2023

@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "talent-agent": {
+      "command": "uv",
+      "args": [
+        "--directory",
+        "D:/path/to/talent-manager",
+        "run",
+        "talent-agent",
+        "mcp"
+      ]
+    }
+  }
+}

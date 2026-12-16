@@ -1,0 +1,25 @@
+Daniel Ferreira
+Full-Stack Developer
+daniel.ferreira@example.com | +351 21 555 0147
+Lisbon, Portugal
+
+ABOUT ME
+Full-stack developer focused on React front-ends with Node.js back-ends. 3 years of experience in agencies
+and startups. Career break in 2022 to care for family.
+
+EXPERIENCE
+
+Full-Stack Developer, PixelForge Studio (2023 - Present)
+- Build React and Next.js front-ends and Node.js/Express APIs for e-commerce clients.
+- Use MongoDB and, on one project, PostgreSQL via Prisma ORM.
+- Deploy apps to Vercel and Heroku.
+
+Junior Web Developer, Lisboa Digital (2020 - 2021)
+- Built WordPress sites and small Python scripts to automate content imports.
+
+SKILLS
+JavaScript, TypeScript, React, Next.js, Node.js, Express, MongoDB, PostgreSQL (basic), Prisma, HTML, CSS,
+Python (scripting), Git
+
+EDUCATION
+Full-Stack Web Development Bootcamp, Le Wagon Lisbon, 2020

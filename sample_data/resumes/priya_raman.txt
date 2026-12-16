@@ -1,0 +1,39 @@
+Priya Raman
+Senior Software Engineer
+priya.raman@example.com | +44 20 7946 0123 | linkedin.com/in/priya-raman-example | github.com/priyar-example
+London, UK
+
+SUMMARY
+Backend engineer with 8 years of experience building high-throughput Python services and data pipelines.
+Led the migration of a monolith to event-driven microservices on Kubernetes.
+
+EXPERIENCE
+
+Staff Backend Engineer, StreamCart Ltd. (Jan 2021 - Present)
+- Lead a team of 5 engineers building the order and inventory platform in Python (FastAPI) and PostgreSQL.
+- Designed a Kafka-based event pipeline processing 40 million events per day with exactly-once semantics.
+- Cut p95 API latency from 480ms to 95ms by redesigning PostgreSQL indexes and adding partial indexes and query plans reviews.
+- Migrated 30 services to Kubernetes (AWS EKS) using Helm and Terraform; on-call lead for the platform.
+- Introduced a RAG-based internal support assistant using pgvector and an LLM API.
+
+Backend Engineer, FinLedger (Mar 2018 - Dec 2020)
+- Built Django REST APIs for payment reconciliation handling 2M transactions per day.
+- Implemented RabbitMQ workers for asynchronous settlement jobs.
+- Containerised all services with Docker and set up CI/CD with GitHub Actions.
+
+Software Engineer, Brightwave Analytics (Jul 2016 - Feb 2018)
+- Developed Flask microservices and ETL jobs in Python and SQL.
+
+SKILLS
+Python, FastAPI, Django, Flask, PostgreSQL, Redis, Kafka, RabbitMQ, Docker, Kubernetes, Helm, Terraform,
+AWS (EKS, RDS, S3, Lambda), pgvector, LangChain, Prometheus, Grafana, GitHub Actions
+
+EDUCATION
+BSc Computer Science, University of Manchester, 2016
+
+CERTIFICATIONS
+AWS Certified Solutions Architect - Associate (2022)
+Certified Kubernetes Application Developer (CKAD) (2021)
+
+OPEN SOURCE
+- Maintainer of "pg-partman-helpers", a PostgreSQL partition management library (600+ GitHub stars).
