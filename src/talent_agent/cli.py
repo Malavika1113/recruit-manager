@@ -79,7 +79,7 @@ def evaluate(
             detail = f"{a.candidate_name}: {a.score:.0f}"
         for err in update.get("errors", []):
             console.print(f"  [red]error[/red] {err}")
-        console.print(f"  [cyan]âœ“ {node}[/cyan] {detail}")
+        console.print(f"  [cyan]✓ {node}[/cyan] {detail}")
 
     from talent_agent.llm.analyst import LLMUnavailableError
     from talent_agent.services.report import render_markdown

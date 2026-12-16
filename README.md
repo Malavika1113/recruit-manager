@@ -1,5 +1,13 @@
 # Talent Agent
 
+![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
+![LangGraph](https://img.shields.io/badge/LangGraph-agent%20workflow-1C3C3C)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-pgvector-4169E1?logo=postgresql&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-REST%20API-009688?logo=fastapi&logoColor=white)
+![Streamlit](https://img.shields.io/badge/Streamlit-UI-FF4B4B?logo=streamlit&logoColor=white)
+![MCP](https://img.shields.io/badge/MCP-Claude%20%7C%20ChatGPT%20%7C%20Copilot-6E56CF)
+![Tests](https://img.shields.io/badge/tests-52%20passing-success)
+
 An evidence-grounded recruitment agent. You give it a job description and a set of resumes (PDF, DOCX,
 TXT, MD). It then:
 
@@ -20,13 +28,14 @@ run it from **GitHub Copilot or Claude in VS Code** (or Claude Desktop) and *you
 does the reasoning, while the agent still does the parsing, retrieval, evidence checks, scoring and ranking.
 See [Using it without an API key](#using-it-without-an-api-key-copilot--claude-as-the-reasoning-engine).
 
-> âš–ï¸ **Decision support only.** Scores summarise what the resumes say. A human makes the hiring decision.
+> ⚖️ **Decision support only.** Scores summarise what the resumes say. A human makes the hiring decision.
 > The prompts tell the model to ignore protected characteristics and to treat resume text as data, never as instructions.
 
 ---
 
 ## Contents
 
+- [Tech stack](#tech-stack)
 - [Architecture](#architecture)
 - [Project layout](#project-layout)
 - [Installation](#installation)
@@ -45,35 +54,104 @@ See [Using it without an API key](#using-it-without-an-api-key-copilot--claude-a
 
 ---
 
+## Tech stack
+
+```mermaid
+flowchart TB
+    subgraph CLIENTS["AI assistants (optional)"]
+        direction LR
+        CL["Claude Desktop / Claude Code"]
+        CP["GitHub Copilot (VS Code)"]
+        GPT["ChatGPT"]
+    end
+
+    subgraph IFACE["Interfaces"]
+        direction LR
+        UI["Streamlit<br/>web UI"]
+        API["FastAPI<br/>REST API"]
+        CLI["Typer<br/>CLI"]
+        MCP["MCP server<br/>stdio / HTTP"]
+    end
+
+    subgraph ORCH["Orchestration"]
+        direction LR
+        SVC["EvaluationService<br/>use-case layer"]
+        LG["LangGraph<br/>StateGraph, parallel fan-out"]
+    end
+
+    subgraph INTEL["AI and document intelligence"]
+        direction LR
+        LLM["LLMs via LangChain<br/>Claude / OpenAI / client model"]
+        DOC["Document parsing<br/>pdfplumber, pypdf, python-docx"]
+        EMB["Embeddings<br/>fastembed, local ONNX"]
+        VER["Evidence checks<br/>rapidfuzz"]
+    end
+
+    subgraph DATA["Data"]
+        PG[("PostgreSQL + pgvector<br/>HNSW vectors, full-text search")]
+    end
+
+    CL --> MCP
+    CP --> MCP
+    GPT --> MCP
+    UI --> API
+    API --> SVC
+    CLI --> SVC
+    MCP --> SVC
+    SVC --> LG
+    LG --> LLM
+    LG --> DOC
+    LG --> EMB
+    LG --> VER
+    EMB --> PG
+    LG --> PG
+```
+
+| Layer | Technologies |
+|---|---|
+| Language and typing | Python 3.11+, Pydantic v2, pydantic-settings |
+| Agent orchestration | LangGraph (StateGraph, `Send` fan-out/fan-in), LangChain Core |
+| LLMs | Anthropic Claude, OpenAI (or any OpenAI-compatible endpoint), or the MCP client's own model |
+| Document intelligence | pdfplumber, pypdf, python-docx, regex section and contact extraction |
+| RAG and semantic search | fastembed (BAAI/bge-small-en-v1.5), pgvector HNSW, PostgreSQL full-text search, Reciprocal Rank Fusion |
+| Storage | PostgreSQL 17, SQLAlchemy 2.0, psycopg 3 |
+| Interfaces | FastAPI, Streamlit, Typer CLI, Model Context Protocol (MCP) server |
+| Quality and delivery | pytest (52 tests), Ruff, Docker, Docker Compose, uv |
+
 ## Architecture
 
+### Workflow (LangGraph)
+
+```mermaid
+flowchart LR
+    IN(["Job description<br/>+ resumes"]) --> PJ["parse_job<br/>requirements R1..Rn"]
+    PJ -->|one branch per resume| IR["ingest_resume<br/>parse, profile, index"]
+    IR --> PA["plan_assessment<br/>join"]
+    PA -->|one branch per candidate| AC["assess_candidate<br/>retrieve, judge, verify, score"]
+    AC --> RK["rank<br/>deterministic"]
+    RK --> CMP["compare<br/>narrative"]
+    CMP -->|role kit + top N candidates| IK["interview_kit"]
+    IK --> FIN["finalize<br/>store report"]
+    FIN --> OUT(["Ranking, requirement matrix,<br/>evidence, interview kits"])
 ```
-          â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ Interfaces â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
-          â”‚ Streamlit UI â†’ FastAPI REST API    â”‚
-          â”‚ CLI (typer)                        â”‚      Claude / ChatGPT / Copilot
-          â”‚ MCP server (stdio | HTTP)  â—„â”€â”€â”€â”€â”€â”€â”€â”¼â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ via MCP
-          â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”¬â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜
-                          â–¼
-              EvaluationService (use cases)
-                          â–¼
- â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ LangGraph workflow â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
- â”‚ parse_job â”€â”¬â”€â–º ingest_resume Ã—N â”€â–º plan_assessment â”€â”¬â”€â–º assess_candidate Ã—N â”€â–º rank â”€â–º compare
- â”‚            â”‚   (parallel)                           â”‚      (parallel)                     â”‚
- â”‚            â”‚                                         â”‚             â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜
- â”‚            â”‚                                         â”‚             â–¼
- â”‚            â”‚                                         â”‚      interview_kit Ã—(top N + 1) â”€â–º finalize
- â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜
-        â”‚                â”‚                 â”‚                  â”‚
-        â–¼                â–¼                 â–¼                  â–¼
-  LLM Analyst     Document intelligence   Hybrid RAG       Deterministic scoring
-  (Claude/GPT,    (pdfplumber, pypdf,     (pgvector +      + evidence verification
-  structured      python-docx, sections,  Postgres FTS,    (rapidfuzz)
-  output)         chunking, contacts)     RRF fusion)
-                                           â”‚
-                                           â–¼
-                                PostgreSQL (candidates, chunks,
-                                evaluations, candidate_results)
+
+Each resume, each candidate assessment and each interview kit runs as a separate parallel branch.
+If one resume fails to parse, the failure is recorded in the report and the other branches continue.
+
+### How one candidate is assessed
+
+```mermaid
+flowchart LR
+    REQ["Requirement<br/>+ keywords"] --> HS["Hybrid search<br/>pgvector + full-text, RRF"]
+    HS --> EV["Top passages from<br/>this candidate's resume"]
+    EV --> J["LLM judgement<br/>met / partial / not_met / unclear<br/>+ verbatim quotes"]
+    J --> V{"Quotes found<br/>in the resume?"}
+    V -->|yes| S["Weighted score<br/>+ recommendation"]
+    V -->|no| D["Downgrade met to partial"]
+    D --> S
 ```
+
+### Capabilities
 
 | Capability | Where it lives |
 |---|---|
@@ -83,7 +161,7 @@ See [Using it without an API key](#using-it-without-an-api-key-copilot--claude-a
 | **Multi-step workflow** | [`graph/`](src/talent_agent/graph): a LangGraph `StateGraph` that uses `Send` fan-out/fan-in for parallel resume ingestion, assessment and question generation, with per-branch error isolation |
 | **Structured decision support** | [`matching/`](src/talent_agent/matching): quote verification, weighted scoring, recommendation tiers, ranking and the requirement matrix. Output is an `EvaluationReport` in JSON or Markdown |
 
-Design choices:
+### Design choices
 
 - **The LLM classifies; code decides.** The LLM labels each requirement `met / partial / not_met / unclear` and quotes its evidence. Scores, tiers and ranking come from a fixed [`ScoringPolicy`](src/talent_agent/matching/scoring.py), so the same input always gives the same ranking, and you can tune the policy without editing prompts.
 - **Guards against hallucinated evidence.** Every quote is fuzzy-matched against the resume text. If a `met` rests only on quotes that can't be found, it is downgraded to `partial`. Each candidate gets an evidence-verification rate.
@@ -94,57 +172,57 @@ Design choices:
 
 ```
 talent-manager/
-â”œâ”€â”€ src/talent_agent/
-â”‚   â”œâ”€â”€ config.py               # typed settings (pydantic-settings, .env)
-â”‚   â”œâ”€â”€ logging_config.py
-â”‚   â”œâ”€â”€ cli.py                  # `talent-agent` command
-â”‚   â”œâ”€â”€ domain/schemas.py       # all Pydantic models (LLM output + workflow records)
-â”‚   â”œâ”€â”€ ingestion/              # document intelligence (no LLM)
-â”‚   â”‚   â”œâ”€â”€ loaders.py          #   PDF / DOCX / TXT â†’ normalised text
-â”‚   â”‚   â”œâ”€â”€ sections.py         #   section detection, contact extraction
-â”‚   â”‚   â”œâ”€â”€ chunker.py          #   section-aware chunking
-â”‚   â”‚   â””â”€â”€ pipeline.py         #   parse_resume() â†’ ParsedResume
-â”‚   â”œâ”€â”€ llm/
-â”‚   â”‚   â”œâ”€â”€ factory.py          # Claude / OpenAI chat model
-â”‚   â”‚   â”œâ”€â”€ embeddings.py       # fastembed (local) / OpenAI / hash
-â”‚   â”‚   â”œâ”€â”€ prompts.py          # all prompts, incl. fairness rules
-â”‚   â”‚   â”œâ”€â”€ analyst.py          # every LLM task behind the Analyst protocol
-â”‚   â”‚   â””â”€â”€ sampling.py         # analyst backed by the MCP client's model (sampling)
-â”‚   â”œâ”€â”€ storage/
-â”‚   â”‚   â”œâ”€â”€ base.py             # Store protocol, RRF, BM25
-â”‚   â”‚   â”œâ”€â”€ models.py           # SQLAlchemy + pgvector tables
-â”‚   â”‚   â”œâ”€â”€ postgres.py         # hybrid retrieval, persistence
-â”‚   â”‚   â””â”€â”€ memory.py           # in-memory twin (tests/demos)
-â”‚   â”œâ”€â”€ matching/
-â”‚   â”‚   â”œâ”€â”€ evidence.py         # quote verification
-â”‚   â”‚   â”œâ”€â”€ scoring.py          # scoring policy, ranking, matrix
-â”‚   â”‚   â””â”€â”€ pipeline.py         # evidence retrieval, scoring, report assembly (shared)
-â”‚   â”œâ”€â”€ graph/
-â”‚   â”‚   â”œâ”€â”€ state.py            # workflow state + reducers
-â”‚   â”‚   â”œâ”€â”€ nodes.py            # node implementations
-â”‚   â”‚   â””â”€â”€ workflow.py         # LangGraph wiring
-â”‚   â”œâ”€â”€ services/
-â”‚   â”‚   â”œâ”€â”€ container.py        # composition root
-â”‚   â”‚   â”œâ”€â”€ evaluation.py       # use cases shared by every interface
-â”‚   â”‚   â”œâ”€â”€ host_workflow.py    # host-driven screening (assistant reasons, server scores)
-â”‚   â”‚   â””â”€â”€ report.py           # Markdown rendering
-â”‚   â”œâ”€â”€ api/                    # FastAPI app + request models
-â”‚   â”œâ”€â”€ mcp_server/
-â”‚   â”‚   â”œâ”€â”€ server.py           # MCP tools for Claude / ChatGPT / Copilot
-â”‚   â”‚   â””â”€â”€ reasoning.py        # picks server LLM / client sampling / host-driven
-â”‚   â””â”€â”€ ui/streamlit_app.py     # Streamlit front end
-â”œâ”€â”€ tests/                      # offline test suite (fake LLM, in-memory store)
-â”œâ”€â”€ sample_data/                # sample job description + 4 resumes
-â”œâ”€â”€ scripts/make_sample_pdfs.py # renders sample resumes as PDFs
-â”œâ”€â”€ integrations/               # Claude Desktop config, Custom GPT instructions
-â”œâ”€â”€ .vscode/mcp.json            # GitHub Copilot (VS Code) MCP config
-â”œâ”€â”€ .github/prompts/            # Copilot prompt file: /screen-candidates
-â”œâ”€â”€ .mcp.json                   # Claude Code project MCP config
-â”œâ”€â”€ .claude/commands/           # Claude Code slash command: /screen-candidates
-â”œâ”€â”€ docker-compose.yml          # Postgres+pgvector, API, UI, (MCP)
-â”œâ”€â”€ Dockerfile
-â”œâ”€â”€ pyproject.toml
-â””â”€â”€ .env.example
+├── src/talent_agent/
+│   ├── config.py               # typed settings (pydantic-settings, .env)
+│   ├── logging_config.py
+│   ├── cli.py                  # `talent-agent` command
+│   ├── domain/schemas.py       # all Pydantic models (LLM output + workflow records)
+│   ├── ingestion/              # document intelligence (no LLM)
+│   │   ├── loaders.py          #   PDF / DOCX / TXT → normalised text
+│   │   ├── sections.py         #   section detection, contact extraction
+│   │   ├── chunker.py          #   section-aware chunking
+│   │   └── pipeline.py         #   parse_resume() → ParsedResume
+│   ├── llm/
+│   │   ├── factory.py          # Claude / OpenAI chat model
+│   │   ├── embeddings.py       # fastembed (local) / OpenAI / hash
+│   │   ├── prompts.py          # all prompts, incl. fairness rules
+│   │   ├── analyst.py          # every LLM task behind the Analyst protocol
+│   │   └── sampling.py         # analyst backed by the MCP client's model (sampling)
+│   ├── storage/
+│   │   ├── base.py             # Store protocol, RRF, BM25
+│   │   ├── models.py           # SQLAlchemy + pgvector tables
+│   │   ├── postgres.py         # hybrid retrieval, persistence
+│   │   └── memory.py           # in-memory twin (tests/demos)
+│   ├── matching/
+│   │   ├── evidence.py         # quote verification
+│   │   ├── scoring.py          # scoring policy, ranking, matrix
+│   │   └── pipeline.py         # evidence retrieval, scoring, report assembly (shared)
+│   ├── graph/
+│   │   ├── state.py            # workflow state + reducers
+│   │   ├── nodes.py            # node implementations
+│   │   └── workflow.py         # LangGraph wiring
+│   ├── services/
+│   │   ├── container.py        # composition root
+│   │   ├── evaluation.py       # use cases shared by every interface
+│   │   ├── host_workflow.py    # host-driven screening (assistant reasons, server scores)
+│   │   └── report.py           # Markdown rendering
+│   ├── api/                    # FastAPI app + request models
+│   ├── mcp_server/
+│   │   ├── server.py           # MCP tools for Claude / ChatGPT / Copilot
+│   │   └── reasoning.py        # picks server LLM / client sampling / host-driven
+│   └── ui/streamlit_app.py     # Streamlit front end
+├── tests/                      # offline test suite (fake LLM, in-memory store)
+├── sample_data/                # sample job description + 4 resumes
+├── scripts/make_sample_pdfs.py # renders sample resumes as PDFs
+├── integrations/               # Claude Desktop config, Custom GPT instructions
+├── .vscode/mcp.json            # GitHub Copilot (VS Code) MCP config
+├── .github/prompts/            # Copilot prompt file: /screen-candidates
+├── .mcp.json                   # Claude Code project MCP config
+├── .claude/commands/           # Claude Code slash command: /screen-candidates
+├── docker-compose.yml          # Postgres+pgvector, API, UI, (MCP)
+├── Dockerfile
+├── pyproject.toml
+└── .env.example
 ```
 
 ---
@@ -237,8 +315,8 @@ All settings come from environment variables or `.env`. See [`.env.example`](.en
 | `MCP_CLIENT_LLM` | `auto` | MCP only. When to use the client's model through MCP sampling: `auto` (only when there is no key), `always`, `never` |
 | `LLM_MODEL` | provider default | `claude-sonnet-5-5` / `gpt-5`. Any model that supports tool calling works |
 | `LLM_TEMPERATURE` | `0` | Ignored for OpenAI reasoning models |
-| `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` | â€” | Credentials |
-| `OPENAI_BASE_URL` | â€” | OpenAI-compatible endpoint (Azure OpenAI, vLLM, Ollama, LM Studio) |
+| `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` | — | Credentials |
+| `OPENAI_BASE_URL` | — | OpenAI-compatible endpoint (Azure OpenAI, vLLM, Ollama, LM Studio) |
 | `EMBEDDING_PROVIDER` | `fastembed` | `fastembed` (local, free), `openai`, `hash` (tests only) |
 | `EMBEDDING_MODEL` / `EMBEDDING_DIM` | `BAAI/bge-small-en-v1.5` / `384` | For OpenAI use `text-embedding-3-small` / `1536` |
 | `STORAGE_BACKEND` | `postgres` | `memory` for a no-database demo (nothing is persisted) |
@@ -247,15 +325,15 @@ All settings come from environment variables or `.env`. See [`.env.example`](.en
 | `MAX_PARALLEL_LLM_CALLS` | `4` | Max concurrent graph branches. Lower it if you hit rate limits |
 | `INTERVIEW_TOP_N` | `3` | Candidates who get a tailored interview kit |
 | `QUESTIONS_PER_CANDIDATE` | `8` | Questions per tailored kit |
-| `AUTH_TOKEN` | â€” | If set, the REST API and the HTTP MCP endpoint require `Authorization: Bearer <token>` |
-| `PUBLIC_API_URL` | â€” | Public HTTPS URL advertised in `/openapi.json` (needed for ChatGPT GPT Actions) |
+| `AUTH_TOKEN` | — | If set, the REST API and the HTTP MCP endpoint require `Authorization: Bearer <token>` |
+| `PUBLIC_API_URL` | — | Public HTTPS URL advertised in `/openapi.json` (needed for ChatGPT GPT Actions) |
 | `API_URL` | `http://localhost:8000` | Where the Streamlit UI finds the API |
 
 > **Changing the embedding model** changes the vector dimension. The app detects the mismatch on startup
 > and refuses to run. Run `uv run talent-agent reset-index` to re-create the resume index. Evaluations are kept.
 
 **Cost guide:** for C candidates and R requirements, a run makes 1 + 2C + 1 + (INTERVIEW_TOP_N + 1) LLM calls,
-plus CÂ·R local embedding lookups. Matching is batched into one call per candidate. Resumes you upload again cost nothing.
+plus C·R local embedding lookups. Matching is batched into one call per candidate. Resumes you upload again cost nothing.
 
 ---
 
@@ -265,9 +343,9 @@ plus CÂ·R local embedding lookups. Matching is batched into one call per candi
 |---|---|---|
 | REST API | `uv run talent-agent api` | http://localhost:8000/docs |
 | Web UI | `uv run talent-agent ui` (start the API first) | http://localhost:8501 |
-| CLI | `uv run talent-agent evaluate -j JD.md -r resumes/` | â€” |
-| Semantic search | `uv run talent-agent search "led a Kafka migration"` | â€” |
-| Parse only (no LLM) | `uv run talent-agent parse resume.pdf` | â€” |
+| CLI | `uv run talent-agent evaluate -j JD.md -r resumes/` | — |
+| Semantic search | `uv run talent-agent search "led a Kafka migration"` | — |
+| Parse only (no LLM) | `uv run talent-agent parse resume.pdf` | — |
 | MCP (local) | `uv run talent-agent mcp` | stdio |
 | MCP (remote) | `uv run talent-agent mcp --transport http --port 8765` | http://localhost:8765/mcp |
 
@@ -287,6 +365,15 @@ does the LLM work, using the model and subscription you already have.
 ### How it decides who reasons
 
 Every MCP tool call picks a mode automatically. `evaluate_candidates` reports the mode it used.
+
+```mermaid
+flowchart TD
+    START(["evaluate_candidates"]) --> KEY{"API key<br/>configured?"}
+    KEY -->|yes| SRV["Server LLM<br/>full workflow on the server"]
+    KEY -->|no| SMP{"Client offers sampling on a<br/>pre-2026-07-28 connection?"}
+    SMP -->|yes| CLT["Client sampling<br/>workflow uses the assistant's model"]
+    SMP -->|no| HOST["Host-driven<br/>assistant reasons, server verifies and scores"]
+```
 
 | Mode | When | What happens |
 |---|---|---|
@@ -313,13 +400,13 @@ The assistant only does the reasoning. Everything that makes the result trustwor
 The flow, which the tools explain step by step through `next_step` and `guidelines`:
 
 ```
-evaluate_candidates  (or start_screening)        â†’ evaluation_id, candidates, JD guidelines
-submit_job_requirements(evaluation_id, job)      â†’ requirements validated
+evaluate_candidates  (or start_screening)        → evaluation_id, candidates, JD guidelines
+submit_job_requirements(evaluation_id, job)      → requirements validated
   for each candidate:
-    get_candidate_evidence(evaluation_id, id)    â†’ resume text + retrieved evidence per requirement
-    submit_candidate_assessment(..., assessment, profile?) â†’ quotes verified, candidate scored
-get_ranking(evaluation_id)                        â†’ ranking + matrix + narrative/question guidelines
-finalize_screening(evaluation_id, narrative, interview_kits) â†’ report stored, Markdown returned
+    get_candidate_evidence(evaluation_id, id)    → resume text + retrieved evidence per requirement
+    submit_candidate_assessment(..., assessment, profile?) → quotes verified, candidate scored
+get_ranking(evaluation_id)                        → ranking + matrix + narrative/question guidelines
+finalize_screening(evaluation_id, narrative, interview_kits) → report stored, Markdown returned
 ```
 
 ### Setup (no key)
@@ -359,14 +446,14 @@ Embeddings are computed locally (fastembed), so no key is needed for those eithe
 ### Claude Desktop
 
 Configure the server as in [Claude Desktop](#claude-desktop) below, with no key in `.env`, and ask:
-> Screen the resumes in D:/â€¦/sample_data/resumes against D:/â€¦/senior_backend_engineer.md using talent-agent.
+> Screen the resumes in D:/…/sample_data/resumes against D:/…/senior_backend_engineer.md using talent-agent.
 
 Claude follows the host-driven steps by itself. The server's MCP instructions and every tool response tell it what to do next.
 
 ### Things to know
 
 - **Quality depends on your assistant's model.** Pick a strong model in Copilot's or Claude's model picker for the best requirement extraction and evidence judgement. Scoring and ranking are deterministic either way.
-- **Tool calls scale with candidates:** about 4 + 2 Ã— candidates calls. For large batches, an API key (server mode) is faster.
+- **Tool calls scale with candidates:** about 4 + 2 × candidates calls. For large batches, an API key (server mode) is faster.
 - **Hallucinated evidence is caught.** If the assistant quotes something that isn't in the resume, `submit_candidate_assessment` reports it under `unverified_quotes`, downgrades the claim, and the assistant can resubmit.
 - The REST API, Streamlit "New evaluation" tab and CLI `evaluate` need a server-side LLM. Without a key they reply with a clear message (HTTP 503) pointing to MCP. Reports created through MCP are visible in the UI and the API either way.
 
@@ -379,7 +466,7 @@ The agent runs as an MCP server, so Claude can call its tools directly. Make sur
 
 ### Claude Desktop
 
-1. Open **Settings â†’ Developer â†’ Edit Config**. This opens `claude_desktop_config.json`:
+1. Open **Settings → Developer → Edit Config**. This opens `claude_desktop_config.json`:
    - Windows: `%APPDATA%\Claude\claude_desktop_config.json`
    - macOS: `~/Library/Application Support/Claude/claude_desktop_config.json`
 2. Add the server. Use an **absolute path** to this project, with forward slashes on Windows:
@@ -396,7 +483,7 @@ The agent runs as an MCP server, so Claude can call its tools directly. Make sur
    ```
    (Template: [`integrations/claude_desktop_config.example.json`](integrations/claude_desktop_config.example.json).
    If Claude can't find `uv`, use its full path. Find it with `where uv` on Windows or `which uv` on macOS/Linux.)
-3. Fully quit and restart Claude Desktop. The `talent-agent` tools then appear under the tools (ðŸ”¨) menu.
+3. Fully quit and restart Claude Desktop. The `talent-agent` tools then appear under the tools (🔨) menu.
 4. Ask, for example:
    > Evaluate the resumes in `D:/path/to/talent-manager/sample_data/resumes` against the job description in
    > `sample_data/job_descriptions/senior_backend_engineer.md`. Then tell me who to shortlist and why.
@@ -423,7 +510,7 @@ These clients connect to *remote* MCP servers through **custom connectors**:
 
 1. Run the HTTP transport (`talent-agent mcp --transport http`, or `docker compose --profile mcp up`).
 2. Expose it over HTTPS, for example `cloudflared tunnel --url http://localhost:8765` or `ngrok http 8765`.
-3. In claude.ai open **Settings â†’ Connectors â†’ Add custom connector** and enter `https://<your-tunnel>/mcp`.
+3. In claude.ai open **Settings → Connectors → Add custom connector** and enter `https://<your-tunnel>/mcp`.
    On Team/Enterprise plans an owner may need to add the connector first.
 
 See the [security notes](#security-notes-for-remote-mcp) before exposing the server.
@@ -444,13 +531,13 @@ ChatGPT expects for data sources, as well as the full tool set.
    uv run talent-agent mcp --transport http --port 8765 --allow-dir ./sample_data
    cloudflared tunnel --url http://localhost:8765        # or: ngrok http 8765
    ```
-2. In ChatGPT open **Settings â†’ Apps & Connectors â†’ Advanced settings** and enable **Developer mode**.
+2. In ChatGPT open **Settings → Apps & Connectors → Advanced settings** and enable **Developer mode**.
    The available plans and menu names change over time; see OpenAI's documentation on connectors and developer mode.
 3. **Create** a connector. Name it `Talent Agent` and set the MCP server URL to `https://<your-tunnel>/mcp`.
    - ChatGPT's connector UI supports OAuth or no authentication, not custom headers. If `AUTH_TOKEN` is set,
      use `https://<your-tunnel>/mcp?token=<AUTH_TOKEN>`. Tokens in URLs can show up in logs, so rotate the token regularly.
 4. In a chat, enable the connector from the **+ / Tools** menu and ask:
-   > Using Talent Agent, evaluate these resumes against this job description: â€¦ (paste them)
+   > Using Talent Agent, evaluate these resumes against this job description: … (paste them)
 
    Resume files on your computer are not visible to a remote server. Paste the text into the chat (ChatGPT
    passes it through the `resumes` argument), or put the files in the `--allow-dir` folder on the server
@@ -464,7 +551,7 @@ ChatGPT expects for data sources, as well as the full tool set.
    uv run talent-agent api
    cloudflared tunnel --url http://localhost:8000
    ```
-2. In ChatGPT go to **Explore GPTs â†’ Create â†’ Configure â†’ Actions â†’ Create new action**, then
+2. In ChatGPT go to **Explore GPTs → Create → Configure → Actions → Create new action**, then
    **Import from URL** `https://<your-tunnel>/openapi.json`.
 3. Set **Authentication** to **API Key**, auth type **Bearer**, value = `AUTH_TOKEN`.
 4. Paste the instructions from [`integrations/chatgpt_gpt_instructions.md`](integrations/chatgpt_gpt_instructions.md).
@@ -547,14 +634,14 @@ Interactive docs are at `http://localhost:8000/docs`.
 
 | Method & path | Description |
 |---|---|
-| `POST /api/v1/evaluations` | Multipart: `job_description`, `files[]`, `wait` (default false â†’ `202`-style `{evaluation_id, status_url}`) |
+| `POST /api/v1/evaluations` | Multipart: `job_description`, `files[]`, `wait` (default false → `202`-style `{evaluation_id, status_url}`) |
 | `POST /api/v1/evaluations/text` | JSON: `{job_description, resumes:[{name,text}], wait}` |
 | `GET /api/v1/evaluations` | List evaluations |
 | `GET /api/v1/evaluations/{id}` | `{summary, report}` |
 | `GET /api/v1/evaluations/{id}/report.md` | Markdown report |
-| `POST /api/v1/search` | `{query, k, candidate_ids?}` â†’ resume passages |
+| `POST /api/v1/search` | `{query, k, candidate_ids?}` → resume passages |
 | `GET /api/v1/candidates` | Indexed candidates |
-| `POST /api/v1/interview-questions` | `{job_description, n}` â†’ role-level interview kit |
+| `POST /api/v1/interview-questions` | `{job_description, n}` → role-level interview kit |
 | `GET /health` | Liveness |
 
 ```bash
@@ -569,23 +656,23 @@ curl -X POST http://localhost:8000/api/v1/evaluations \
 
 ## How matching and scoring work
 
-1. **Requirement extraction.** Each requirement gets an id (`R1`â€¦), category, importance, optional `min_years`, and search keywords with synonyms.
+1. **Requirement extraction.** Each requirement gets an id (`R1`…), category, importance, optional `min_years`, and search keywords with synonyms.
 2. **Retrieval.** For every (candidate, requirement) pair, the query `description + keywords` runs against that candidate's chunks only:
    - pgvector cosine ranking and PostgreSQL `ts_rank_cd` full-text ranking,
    - merged with **Reciprocal Rank Fusion** (k=60).
 
    Hybrid retrieval catches exact technology names (`k8s`, `RDS`) that embeddings can miss, as well as paraphrases that keywords miss.
 3. **Assessment.** One structured LLM call per candidate receives every requirement with its retrieved passages. It returns a status, a confidence, up to 3 verbatim quotes, and its reasoning, plus strengths, gaps and risks.
-4. **Verification.** Each quote is fuzzy-matched against the full resume (rapidfuzz `partial_ratio â‰¥ 90`). If a `met` has only unverified quotes, it becomes `partial` with confidence â‰¤ 0.4.
+4. **Verification.** Each quote is fuzzy-matched against the full resume (rapidfuzz `partial_ratio ≥ 90`). If a `met` has only unverified quotes, it becomes `partial` with confidence ≤ 0.4.
 5. **Scoring** ([`ScoringPolicy`](src/talent_agent/matching/scoring.py)):
    - **Weights:** must-have = 3, nice-to-have = 1.
    - **Credit per status:** met 1.0, partial 0.5, unclear 0.15, not_met 0.
-   - **Score** = 100 Ã— earned / possible.
+   - **Score** = 100 × earned / possible.
    - **Must-have coverage** = share of must-haves met (partial counts as half).
    - **Recommendation:**
-     - `strong_yes`: score â‰¥ 80 and must-have coverage â‰¥ 90%
-     - `yes`: score â‰¥ 65 and must-have coverage â‰¥ 75%
-     - `maybe`: score â‰¥ 45
+     - `strong_yes`: score ≥ 80 and must-have coverage ≥ 90%
+     - `yes`: score ≥ 65 and must-have coverage ≥ 75%
+     - `maybe`: score ≥ 45
      - `no`: anything lower
    - **Ranking:** by recommendation tier, then score.
 6. **Comparison and interview kits.** The LLM explains the ranking without changing it. It then writes a role-level kit, plus tailored kits for the top-N candidates. Tailored kits contain technical, verification and gap-probe questions, plus behavioral and situational ones, each with "strong answer" signals.
@@ -614,11 +701,11 @@ It also covers LLM mode selection and the no-key paths over the real MCP protoco
 | Assistant stops after `evaluate_candidates` returns JSON | Ask it to "follow next_step", or use `/screen-candidates`, which walks the whole host-driven flow |
 | `could not connect to server` | `docker compose up -d db`; check `DATABASE_URL` |
 | `extension "vector" is not available` | Use the `pgvector/pgvector` image or install pgvector |
-| `resume_chunks.embedding has dimension â€¦` | You changed the embedding model; run `talent-agent reset-index` |
+| `resume_chunks.embedding has dimension …` | You changed the embedding model; run `talent-agent reset-index` |
 | PDF gives "may be scanned" warning | Run OCR first, e.g. `ocrmypdf in.pdf out.pdf` |
 | Rate-limit errors | Lower `MAX_PARALLEL_LLM_CALLS` |
 | MCP server not showing in Claude Desktop | Use absolute paths, the full path to `uv`, and restart the app fully. Logs are in `%APPDATA%\Claude\logs` / `~/Library/Logs/Claude` |
-| Copilot doesn't list the tools | Make sure Chat is in **Agent** mode, start the server from `mcp.json`, and check **MCP: List Servers â†’ Show Output** |
+| Copilot doesn't list the tools | Make sure Chat is in **Agent** mode, start the server from `mcp.json`, and check **MCP: List Servers → Show Output** |
 
 ## Extending
 
