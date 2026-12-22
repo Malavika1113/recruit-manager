@@ -1,0 +1,33 @@
+Olivia Bennett
+Senior Platform Engineer
+olivia.bennett@example.com | +44 20 7946 0106 | linkedin.com/in/olivia-bennett-example
+Manchester, UK
+
+SUMMARY
+Platform engineer with 9 years of experience building secure, self-service delivery platforms on AWS.
+Leads platform design work and mentors engineers across a 4-person team.
+
+EXPERIENCE
+
+Senior Platform Engineer, Northgate Insurance (Feb 2021 - Present)
+- Lead the technical design of the company's Kubernetes platform: 8 Amazon EKS clusters across 3 accounts.
+- Introduced GitOps with Argo CD; 70 services now deploy through pull requests, 40 times a day on average.
+- Designed reusable Terraform modules with automated policy checks (Checkov) used by 12 product teams.
+- Implemented HashiCorp Vault for secrets and OPA Gatekeeper policies for cluster security.
+- Mentor 4 platform engineers and run fortnightly architecture reviews.
+- Built Prometheus and Grafana dashboards and alerting for platform health.
+
+DevOps Engineer, Ledger & Co (Jan 2017 - Jan 2021)
+- Moved 30 applications from on-premises servers to AWS using Jenkins pipelines and CloudFormation.
+- Created a self-service pipeline template in GitHub Actions adopted by all developers.
+
+SKILLS
+AWS (EKS, IAM, VPC, RDS, Organizations), Kubernetes, Argo CD, Helm, Terraform, Checkov, Vault,
+OPA Gatekeeper, GitHub Actions, Jenkins, Prometheus, Grafana, Python, Bash, Go (basic)
+
+EDUCATION
+BSc Software Engineering, University of Leeds, 2016
+
+CERTIFICATIONS
+AWS Certified DevOps Engineer - Professional (2023)
+Certified Kubernetes Administrator (CKA) (2022)

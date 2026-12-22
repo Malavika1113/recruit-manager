@@ -1,0 +1,29 @@
+Aarav Mehta
+Junior DevOps Engineer
+aarav.mehta@example.com | +91 98765 01001 | github.com/aaravm-example
+Pune, India
+
+SUMMARY
+Junior DevOps engineer with 1 year of experience supporting build pipelines and cloud servers.
+Keen to grow into Kubernetes and infrastructure as code.
+
+EXPERIENCE
+
+Junior DevOps Engineer, Cloudnest Solutions (Jul 2025 - Present)
+- Maintain GitHub Actions workflows that build and test three web applications.
+- Write Dockerfiles and docker-compose files for local development environments.
+- Patch and monitor Linux EC2 instances on AWS; restart services when alerts fire.
+- Write small Bash scripts to rotate logs and clean up old Docker images.
+
+DevOps Intern, Cloudnest Solutions (Jan 2025 - Jun 2025)
+- Documented the deployment process for the support team.
+- Helped migrate a Jenkins job to GitHub Actions under supervision.
+
+SKILLS
+Linux, Bash, Git, GitHub Actions, Docker, docker-compose, AWS EC2 and S3 (basic), Nginx, Python (basic)
+
+EDUCATION
+BE Computer Engineering, Savitribai Phule Pune University, 2024
+
+CERTIFICATIONS
+AWS Certified Cloud Practitioner (2025)

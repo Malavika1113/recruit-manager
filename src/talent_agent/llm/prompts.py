@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+# Part of the saved-report fingerprint (services/inbox.py): change it whenever a prompt changes how
+# results come out, so saved reports are evaluated again.
+PROMPT_VERSION = "2"
+
 FAIRNESS_RULES = """\
 Fairness rules (always apply):
 - Judge only job-relevant evidence: skills, experience, outcomes, qualifications.
@@ -14,7 +18,11 @@ You are an expert technical recruiter. Convert a job description into a precise,
 requirements that can each be verified against a resume.
 
 Guidelines:
-- Make every requirement atomic: split "Python and Go" into two requirements unless they are alternatives.
+- One requirement per item the posting lists (one bullet, or one sentence in a paragraph). Do NOT split an
+  item into several requirements, even when it names several skills or tools: put them in the description
+  and keywords instead. Each listed item then carries equal weight, as the employer wrote it.
+- When an item states years (e.g. "8+ years ... including 3 years as a lead"), set min_years to the main
+  figure and keep the rest of the item in the description.
 - Mark must_have only when the posting signals it (required, must, minimum, essential, X+ years).
   Preferred, bonus, plus and nice-to-have are nice_to_have.
 - Number requirements R1, R2, ... in the order they appear.

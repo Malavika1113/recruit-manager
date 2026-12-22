@@ -12,3 +12,15 @@ build/
 .cache/
 sample_data/resumes_pdf/
 reports/
+
+# Real job descriptions and resumes (personal data, never commit)
+my_inputs/
+
+# Made-up roles for the Claude test mode (sent to Anthropic; never put real resumes here)
+cloud_test_inputs/
+
+# Self-contained local tools: uv, Python, package cache, embedding model (see scripts/env.sh)
+.local-env/
+
+# Built locally by scripts/build_app.sh
+Talentenza.app/

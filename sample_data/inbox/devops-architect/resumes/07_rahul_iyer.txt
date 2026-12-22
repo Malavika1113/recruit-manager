@@ -1,0 +1,36 @@
+Rahul Iyer
+Platform Engineering Lead
+rahul.iyer@example.com | +91 98450 00107 | linkedin.com/in/rahul-iyer-example
+Bengaluru, India
+
+SUMMARY
+Platform engineering lead with 11 years of experience, the last 4 leading a team of 7 that builds an
+internal developer platform across AWS and Azure for 300 engineers.
+
+EXPERIENCE
+
+Platform Engineering Lead, Vistara Commerce (Mar 2022 - Present)
+- Lead a team of 7 engineers; own the roadmap and technical direction of the internal developer platform.
+- Designed a multi-cloud landing zone on AWS and Azure with Terraform; 200 reusable modules in a private registry.
+- Launched a Backstage developer portal with golden-path templates; new services go live in one day instead of two weeks.
+- Run 20 Kubernetes clusters (EKS and AKS) with Argo CD, Istio service mesh and cluster autoscaling.
+- Started a FinOps practice: tagging standards, showback dashboards and rightsizing saved 28% of cloud spend.
+- Write architecture decision records and chair the platform design review board.
+
+Senior DevOps Engineer, Quickbasket (Jul 2018 - Feb 2022)
+- Built GitLab CI pipelines and Helm charts for 60 microservices.
+- Set up Prometheus, Grafana and ELK for logging and monitoring.
+
+DevOps Engineer, Infobyte Systems (Jun 2015 - Jun 2018)
+- Automated server provisioning with Ansible and Jenkins.
+
+SKILLS
+AWS, Azure, Kubernetes (EKS, AKS), Terraform, Terragrunt, Argo CD, Istio, Backstage, GitLab CI, Jenkins,
+Helm, Prometheus, Grafana, ELK, FinOps, Python, Go, Bash
+
+EDUCATION
+BTech Computer Science, National Institute of Technology Karnataka, 2015
+
+CERTIFICATIONS
+AWS Certified Solutions Architect - Associate (2020)
+Certified Kubernetes Administrator (CKA) (2021)

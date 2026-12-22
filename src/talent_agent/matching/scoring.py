@@ -85,6 +85,8 @@ def build_assessment(
         candidate_id=candidate.candidate_id,
         candidate_name=candidate.profile.full_name,
         filename=candidate.filename,
+        email=candidate.profile.email,
+        phone=candidate.profile.phone,
         score=score,
         must_have_coverage=must_cov,
         recommendation=recommend(score, must_cov, policy),

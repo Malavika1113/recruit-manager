@@ -22,11 +22,20 @@ class ResumeInput(BaseModel):
     data: bytes
 
 
+class ReusePlan(BaseModel):
+    """Earlier results that are still valid: the job is unchanged, so only new resumes need the AI."""
+
+    job: JobRequirements
+    assessments: list[CandidateAssessment]  # candidates whose resume did not change
+    interview_kits: list[InterviewKit]
+
+
 class WorkflowState(TypedDict, total=False):
     # inputs
     evaluation_id: str
     job_description: str
-    resumes: list[ResumeInput]
+    resumes: list[ResumeInput]  # with a reuse plan: only the new or changed resumes
+    reused_kits: list[InterviewKit]
     # intermediate results
     job: JobRequirements
     candidates: Annotated[list[CandidateRecord], operator.add]

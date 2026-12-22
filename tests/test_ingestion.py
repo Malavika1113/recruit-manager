@@ -77,3 +77,38 @@ def test_pdf_roundtrip(sample_resume_paths, tmp_path):
     assert parsed.page_count >= 1
     assert "experience" in parsed.sections
     assert parsed.contacts["emails"]
+
+
+@pytest.mark.parametrize(
+    "phone",
+    [
+        "+44 20 7946 0106",  # UK
+        "020 7946 0106",
+        "(020) 7946-0106",
+        "+91 98450 00107",  # India, 5-5 grouping (used to lose the last digit)
+        "+91-98450-00107",
+        "9845000107",
+        "+1 (555) 010-0199",  # US
+        "555.010.0199",
+        "+33 6 00 00 01 03",  # France
+        "+49 30 12345678",  # Germany
+        "+81 90 0000 0105",  # Japan
+        "+351 21 000 0201",  # Portugal
+        "+234 800 000 0202",  # Nigeria
+        "+46 8 000 0203",  # Sweden
+    ],
+)
+def test_phone_numbers_are_read_completely_in_any_grouping(phone):
+    assert extract_contacts(f"Jane Doe\njane@example.com | {phone} | linkedin.com/in/jane")["phones"] == [
+        phone
+    ]
+
+
+def test_dates_and_other_numbers_are_not_phone_numbers():
+    text = "Engineer (Jan 2017 - Feb 2021)\n2016 - 2021\nISO 27001, 120 roles\n2021.06.01 - 2022.01.01\nCKA (2022)"
+    assert extract_contacts(text)["phones"] == []
+
+
+def test_two_phone_numbers_on_one_line_stay_separate():
+    phones = extract_contacts("a@b.com | +44 20 7946 0106 | +91 98450 00107")["phones"]
+    assert phones == ["+44 20 7946 0106", "+91 98450 00107"]

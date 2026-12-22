@@ -6,7 +6,7 @@
 ![FastAPI](https://img.shields.io/badge/FastAPI-REST%20API-009688?logo=fastapi&logoColor=white)
 ![Streamlit](https://img.shields.io/badge/Streamlit-UI-FF4B4B?logo=streamlit&logoColor=white)
 ![MCP](https://img.shields.io/badge/MCP-Claude%20%7C%20ChatGPT%20%7C%20Copilot-6E56CF)
-![Tests](https://img.shields.io/badge/tests-52%20passing-success)
+![Tests](https://img.shields.io/badge/tests-67%20passing-success)
 
 An evidence-grounded recruitment agent. You give it a job description and a set of resumes (PDF, DOCX,
 TXT, MD). It then:
@@ -116,7 +116,7 @@ flowchart TB
 | RAG and semantic search | fastembed (BAAI/bge-small-en-v1.5), pgvector HNSW, PostgreSQL full-text search, Reciprocal Rank Fusion |
 | Storage | PostgreSQL 17, SQLAlchemy 2.0, psycopg 3 |
 | Interfaces | FastAPI, Streamlit, Typer CLI, Model Context Protocol (MCP) server |
-| Quality and delivery | pytest (52 tests), Ruff, Docker, Docker Compose, uv |
+| Quality and delivery | pytest (67 tests), Ruff, Docker, Docker Compose, uv |
 
 ## Architecture
 
@@ -205,14 +205,20 @@ talent-manager/
 │   │   ├── container.py        # composition root
 │   │   ├── evaluation.py       # use cases shared by every interface
 │   │   ├── host_workflow.py    # host-driven screening (assistant reasons, server scores)
+│   │   ├── inbox.py            # folder-based screening: one folder per role, saved reports
+│   │   ├── upcoming.py         # upcoming roles: planned start date, activate when needed
 │   │   └── report.py           # Markdown rendering
 │   ├── api/                    # FastAPI app + request models
 │   ├── mcp_server/
 │   │   ├── server.py           # MCP tools for Claude / ChatGPT / Copilot
 │   │   └── reasoning.py        # picks server LLM / client sampling / host-driven
-│   └── ui/streamlit_app.py     # Streamlit front end
+│   └── ui/
+│       ├── streamlit_app.py    # Streamlit shell: left-hand menu, one page per HR module + About
+│       ├── views/              # the pages: hiring_overview.py, open/closed/upcoming_roles.py, about.py
+│       ├── common.py           # API client + safe display of untrusted text
+│       └── modules/            # overview.py, screening.py (open/closed roles, reports), upcoming.py
 ├── tests/                      # offline test suite (fake LLM, in-memory store)
-├── sample_data/                # sample job description + 4 resumes
+├── sample_data/                # sample job + 4 resumes; inbox/devops-architect: JD + 10 resumes
 ├── scripts/make_sample_pdfs.py # renders sample resumes as PDFs
 ├── integrations/               # Claude Desktop config, Custom GPT instructions
 ├── .vscode/mcp.json            # GitHub Copilot (VS Code) MCP config
@@ -326,6 +332,8 @@ All settings come from environment variables or `.env`. See [`.env.example`](.en
 | `INTERVIEW_TOP_N` | `3` | Candidates who get a tailored interview kit |
 | `QUESTIONS_PER_CANDIDATE` | `8` | Questions per tailored kit |
 | `AUTH_TOKEN` | — | If set, the REST API and the HTTP MCP endpoint require `Authorization: Bearer <token>` |
+| `CLOSED_ROLE_RETENTION_DAYS` | `183` | Days a closed role is kept before the page reminds you to review it |
+| `UI_USERNAME`, `UI_PASSWORD_HASH` | — | Web page login, set with `ta_ui_login` (only a salted PBKDF2 hash of the password is stored). Empty: the page stays locked |
 | `PUBLIC_API_URL` | — | Public HTTPS URL advertised in `/openapi.json` (needed for ChatGPT GPT Actions) |
 | `API_URL` | `http://localhost:8000` | Where the Streamlit UI finds the API |
 
@@ -349,10 +357,78 @@ plus C·R local embedding lookups. Matching is batched into one call per candida
 | MCP (local) | `uv run talent-agent mcp` | stdio |
 | MCP (remote) | `uv run talent-agent mcp --transport http --port 8765` | http://localhost:8765/mcp |
 
-The UI has three tabs:
-- **New evaluation**: upload resumes and paste a job description.
-- **Report**: ranking cards, the requirement matrix, evidence for each candidate (verified or unverified quotes), interview kits, and Markdown/JSON downloads.
-- **Semantic search**: search across every indexed resume.
+The UI is called **Talentenza**. Its left-hand menu groups pages by HR module, so new modules can be
+added later. The **Hiring Operations** section has four pages:
+- **Overview** (the landing page): what the module does, a card per roles page with live counts (resumes, roles due to start, roles past retention) and a link to it, a **Needs your attention** list, and the four steps: plan, screen, review, close.
+- **Open roles**, with five tabs:
+  - **Roles**: every role folder in the inbox, its job description, status and full report (see below), with a **Refresh** button.
+  - **Upload & evaluate**: upload resumes and paste a job description by hand.
+  - **Reports**: any past evaluation: ranking cards, the requirement matrix, evidence for each candidate (verified or unverified quotes), interview kits, and Markdown/JSON downloads.
+  - **Forwarded**: review packs created for candidates (see below).
+  - **Semantic search**: search across every resume indexed since the API started.
+- **Closed roles**: roles that were filled, cancelled or put on hold (see below).
+- **Upcoming roles**: roles planned for later (see below).
+
+Under **General**, **About** shows the API connection, the privacy notice for Claude test mode, and the
+**Stop Talentenza** button.
+
+**🔒 Close role.** When a role is filled, cancelled or on hold, open it on the Roles tab and use **Close role**
+(record why, who was hired, and a note). Its folder moves to `<INBOX_DIR>/_closed/` and its reports to
+`<REPORTS_DIR>/_closed/`. Nothing is deleted, and the role is no longer evaluated. The **Closed roles** page lists
+them with a read-only report and **↩ Reopen**, which moves everything back and reuses the saved results (no AI calls).
+After `CLOSED_ROLE_RETENTION_DAYS` (default 183, about 6 months) that page reminds you to review whether the data
+is still needed. Deleting will come in a later version.
+
+**📅 Upcoming roles.** Save a role before hiring starts: a folder name, a planned start date picked on a calendar,
+the job description and an optional note. It is stored in `<INBOX_DIR>/_upcoming/<folder>/` (`job.md`, `resumes/`,
+`plan.json`) and is **not evaluated**. You can also put resumes in its `resumes/` folder ahead of time, or create
+such a folder by hand. Nothing starts by itself: when the planned date arrives, the role is marked **due** on
+Upcoming roles and a reminder appears on Open roles. Click **▶ Activate role** when you need it: the folder moves
+into the inbox and becomes an open role. If it already has resumes, they are evaluated then (this uses the AI model).
+
+**📤 Forward for review (test version).** In a candidate's details, enter who should review them and why,
+then click **Create review pack (PDF)**. The pack has the summary, strengths and gaps, evidence per requirement,
+interview questions and the original resume. Contact details are hidden unless you tick the box. Nothing is
+sent: download the PDF and share it yourself. Every forward is recorded (who, when, why) and listed on the
+**Forwarded** tab. Packs and the log are saved in `<REPORTS_DIR>/_forwards/`. The PDFs use the built-in fonts,
+which cover Western European letters; other scripts appear as `?`.
+
+To add a module, create `src/talent_agent/ui/modules/<name>.py` with a `render()` function, a page file
+`src/talent_agent/ui/views/<name>.py` that calls it, and add the page to `PAGES` in
+[`ui/streamlit_app.py`](src/talent_agent/ui/streamlit_app.py).
+
+### Folder-based screening (no manual uploads)
+
+Put one folder per role in the inbox (`INBOX_DIR`, default `my_inputs/`):
+
+```
+my_inputs/
+├── devops-architect/
+│   ├── job.md              # the job description (.md or .txt)
+│   └── resumes/            # .pdf, .docx, .txt, .md
+└── data-analyst/
+    ├── job.md
+    └── resumes/
+```
+
+With `INBOX_EVALUATE_ON_START=true`, the API scans the inbox when it starts. Each role is fingerprinted
+(job description, every resume file, and the model and scoring settings):
+- **Unchanged** roles load instantly from the report saved in `REPORTS_DIR` (default `reports/`), with no LLM calls.
+- **New or changed** roles are evaluated one at a time in the background, then saved.
+
+After adding resumes or editing a job description, click **Refresh** in the Roles tab: only the changed
+roles are re-evaluated. Saved reports (`report.json`, `report.md`) contain candidate data; both
+`my_inputs/` and `reports/` are ignored by git.
+
+A sample role with a DevOps Architect job description and 10 resumes from junior to architect level is
+in [`sample_data/inbox/devops-architect`](sample_data/inbox/devops-architect). Try it with
+`cp -R sample_data/inbox/devops-architect my_inputs/`.
+
+| Method & path | Description |
+|---|---|
+| `GET /api/v1/roles` | Roles in the inbox with status, title, resume count and evaluation id |
+| `POST /api/v1/roles/refresh` | Rescan the inbox; evaluate new or changed roles |
+| `GET /api/v1/roles/{role}/job` | The role's job description text |
 
 ---
 
@@ -642,6 +718,11 @@ Interactive docs are at `http://localhost:8000/docs`.
 | `POST /api/v1/search` | `{query, k, candidate_ids?}` → resume passages |
 | `GET /api/v1/candidates` | Indexed candidates |
 | `POST /api/v1/interview-questions` | `{job_description, n}` → role-level interview kit |
+| `GET /api/v1/roles` · `POST /api/v1/roles/refresh` | Open roles (inbox folders) and rescan |
+| `POST /api/v1/roles/{role}/close` · `GET /api/v1/closed-roles` · `POST /api/v1/closed-roles/{id}/reopen` | Close, list and reopen roles |
+| `GET /api/v1/upcoming-roles` · `POST /api/v1/upcoming-roles` | Upcoming roles: list (soonest first) and add `{role, job_description, planned_start, note}` |
+| `GET /api/v1/upcoming-roles/{role}/job` · `PATCH /api/v1/upcoming-roles/{role}` | Its job description; change `{planned_start, note}` |
+| `POST /api/v1/upcoming-roles/{role}/activate` | Move it to the open roles |
 | `GET /health` | Liveness |
 
 ```bash
@@ -675,12 +756,16 @@ curl -X POST http://localhost:8000/api/v1/evaluations \
      - `maybe`: score ≥ 45
      - `no`: anything lower
    - **Ranking:** by recommendation tier, then score.
-6. **Comparison and interview kits.** The LLM explains the ranking without changing it. It then writes a role-level kit, plus tailored kits for the top-N candidates. Tailored kits contain technical, verification and gap-probe questions, plus behavioral and situational ones, each with "strong answer" signals.
+6. **Possible duplicates** ([`duplicates.py`](src/talent_agent/matching/duplicates.py)). Resumes in one ranking that share
+   an email, a phone number (last 9 digits) or a full name (ignoring case, accents, punctuation and word order) are
+   flagged on the page and in the report. Nothing is merged or removed, because two people can share a name, so a
+   person decides. In folder screening, an identical copy of a file counts once.
+7. **Comparison and interview kits.** The LLM explains the ranking without changing it. It then writes a role-level kit, plus tailored kits for the top-N candidates. Tailored kits contain technical, verification and gap-probe questions, plus behavioral and situational ones, each with "strong answer" signals.
 
 ## Testing
 
 ```bash
-uv run pytest                 # offline: fake LLM, in-memory store, hashing embedder (52 tests)
+uv run pytest                 # offline: fake LLM, in-memory store, hashing embedder (67 tests)
 uv run pytest --cov=talent_agent
 uv run ruff check src tests
 ```
@@ -714,3 +799,49 @@ It also covers LLM mode selection and the no-key paths over the real MCP protoco
 - **Human-in-the-loop:** compile the graph with a LangGraph checkpointer and `interrupt_before=["compare"]` so a recruiter can review assessments before the report is finalised.
 - **Scanned PDFs:** add an OCR step in [`ingestion/loaders.py`](src/talent_agent/ingestion/loaders.py).
 - **Observability:** set `LANGSMITH_TRACING=true` and `LANGSMITH_API_KEY` to trace each graph run.
+
+## Claude test mode (macOS, personal testing)
+
+Runs the full agent and web UI on your own Claude plan, without an API key, by calling the Claude Code
+program bundled with the VS Code extension in the background. **Not private:** job descriptions and full
+resumes are sent to Anthropic, so use made-up resumes only.
+
+```bash
+source scripts/env.sh
+ta_claude_login     # once: creates a separate token, stored only in .env
+ta_api_claude       # reads roles only from cloud_test_inputs/, never my_inputs/
+ta_ui               # in a second terminal
+```
+
+The Claude process has no tools and runs in a macOS sandbox (`scripts/claude_sandbox.sb`): it cannot read
+user files, start other programs, or write outside `.local-env/claude/`. For real products use an API key.
+
+### Web page login
+
+The web page shows nothing until you log in. Set the username and password once (the password is typed
+hidden and saved in `.env` only as a salted hash), then restart the web page:
+
+```bash
+source scripts/env.sh
+ta_ui_login
+```
+
+**Log out** is on the About page. Reloading the browser tab asks for the login again. The login protects
+the web page; the API itself is protected separately by `AUTH_TOKEN`.
+
+### Talentenza app (Claude test mode)
+
+Build the app once (uses macOS's built-in `osacompile`, nothing is downloaded):
+
+```bash
+bash scripts/build_app.sh                               # creates Talentenza.app in this folder
+ln -s "$PWD/Talentenza.app" ~/Desktop/Talentenza        # optional Desktop shortcut
+```
+
+Double-click **Talentenza**. It checks the setup (an alert explains any problem), then opens a Terminal
+window that starts the API and web page and opens http://localhost:8501 (no Enter key needed). It stops
+everything when that window is closed, when **Stop Talentenza** is pressed, or when the page has been
+closed for about two minutes (a running evaluation finishes first). Double-clicking while it runs opens
+the page. Logs: `.local-env/logs/` (`api.log`, `ui.log`). Timing can be changed with
+`TALENTENZA_IDLE_SECONDS` and `TALENTENZA_FIRST_PAGE_SECONDS`. Without the app:
+`bash scripts/launcher.sh` (Ctrl+C stops it).

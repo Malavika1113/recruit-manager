@@ -64,7 +64,10 @@ def split_sections(text: str) -> dict[str, str]:
 
 
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
-_PHONE = re.compile(r"(?:\+?\d{1,3}[\s.-]?)?(?:\(?\d{2,4}\)?[\s.-]?)\d{3,4}[\s.-]?\d{3,4}")
+# Digits with the usual separators (spaces, dots, dashes, brackets) on one line, in any grouping:
+# "+44 20 7946 0106", "+91 98450 00107", "(555) 010-0199", "+33 6 00 00 01 03". Kept if 9-15 digits.
+_PHONE = re.compile(r"(?<![\w+])\+?\(?\d[\d \t().\-]{6,22}\d(?!\w)")
+PHONE_DIGITS = (9, 15)  # E.164 allows at most 15; fewer than 9 is more likely a date or another number
 _URL = re.compile(r"(?:https?://)?(?:www\.)?(?:linkedin\.com|github\.com|gitlab\.com)/[\w\-/.%]+", re.I)
 
 
@@ -83,7 +86,8 @@ def guess_name(text: str, filename: str) -> str:
 
 def extract_contacts(text: str) -> dict[str, list[str]]:
     head = text[:2000]  # contact details live at the top of a resume
-    phones = [p.strip() for p in _PHONE.findall(head) if sum(ch.isdigit() for ch in p) >= 9]
+    low, high = PHONE_DIGITS
+    phones = [p.strip() for p in _PHONE.findall(head) if low <= sum(ch.isdigit() for ch in p) <= high]
     return {
         "emails": sorted(set(_EMAIL.findall(text))),
         "phones": list(dict.fromkeys(phones)),

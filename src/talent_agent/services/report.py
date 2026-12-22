@@ -39,6 +39,27 @@ def render_markdown(report: EvaluationReport, include_questions: bool = True) ->
         )
     out.append("")
 
+    pairs, seen = [], set()
+    for a in comp.ranking:
+        for d in a.possible_duplicates:
+            key = frozenset((a.candidate_id, d.candidate_id))
+            if key not in seen:
+                seen.add(key)
+                pairs.append(
+                    f"- {a.candidate_name} ({a.filename}) and {d.candidate_name} ({d.filename}): "
+                    f"same {', '.join(d.reasons)}"
+                )
+    if pairs:
+        out += [
+            "## ⚠ Possible duplicates",
+            "",
+            "These resumes share an email, phone or name and may be the same person. Nothing was merged; "
+            "please check and keep one resume per person.",
+            "",
+            *pairs,
+            "",
+        ]
+
     if comp.narrative:
         out += ["## Summary", "", comp.narrative.executive_summary, ""]
         if comp.narrative.differentiators:
@@ -50,7 +71,15 @@ def render_markdown(report: EvaluationReport, include_questions: bool = True) ->
 
     # Requirement matrix
     if comp.ranking:
-        names = [_cell(a.candidate_name) for a in comp.ranking]
+        all_names = [a.candidate_name for a in comp.ranking]
+        names = [
+            _cell(
+                a.candidate_name
+                if all_names.count(a.candidate_name) == 1
+                else f"{a.candidate_name} ({a.filename})"
+            )
+            for a in comp.ranking
+        ]
         out += ["## Requirement matrix", "", "| Requirement | Importance | " + " | ".join(names) + " |"]
         out += ["|---|---|" + "---|" * len(names)]
         for rid, row in comp.matrix.items():
@@ -65,6 +94,11 @@ def render_markdown(report: EvaluationReport, include_questions: bool = True) ->
     out += ["## Candidate detail", ""]
     for a in comp.ranking:
         out += [f"### {a.rank}. {a.candidate_name} ({a.filename})", ""]
+        for d in a.possible_duplicates:
+            out += [
+                f"> ⚠ Possible duplicate of {d.candidate_name} ({d.filename}): same {', '.join(d.reasons)}.",
+                "",
+            ]
         for label, items in (("Strengths", a.strengths), ("Gaps", a.gaps), ("To verify", a.risks)):
             if items:
                 out += [f"**{label}:** " + "; ".join(items), ""]

@@ -1,0 +1,35 @@
+Samuel Adeyemi
+Enterprise Solutions Architect
+samuel.adeyemi@example.com | +234 803 000 0109 | linkedin.com/in/samuel-adeyemi-example
+Lagos, Nigeria
+
+SUMMARY
+Enterprise solutions architect with 15 years of experience designing business applications and
+integration architecture for banks and telecom operators. TOGAF certified.
+
+EXPERIENCE
+
+Enterprise Solutions Architect, Eko Financial Holdings (Feb 2019 - Present)
+- Define application and integration architecture for core banking, payments and mobile channels.
+- Lead architecture governance and the enterprise technology roadmap; present to the executive committee.
+- Selected Microsoft Azure as the strategic cloud and oversaw an external partner's migration of 15 applications.
+- Designed API management and event integration patterns using Azure API Management and Kafka.
+- Work with the infrastructure team, which owns Kubernetes, pipelines and cloud operations.
+
+Solutions Architect, Delta Telecoms (Jan 2013 - Jan 2019)
+- Designed Java EE billing and CRM integrations and the service-oriented architecture blueprint.
+- Led vendor selection for a new customer platform.
+
+Senior Java Developer, Lagoon Software (Jul 2010 - Dec 2012)
+- Built Java and Oracle back-office applications.
+
+SKILLS
+Enterprise architecture, TOGAF, solution design, Java, Spring, Oracle, Kafka, API management, Azure (overview),
+architecture governance, stakeholder management, vendor management
+
+EDUCATION
+MSc Information Systems, University of Lagos, 2010
+
+CERTIFICATIONS
+TOGAF 9 Certified (2016)
+Microsoft Certified: Azure Solutions Architect Expert (2021)

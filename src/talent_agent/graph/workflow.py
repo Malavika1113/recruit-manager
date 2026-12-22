@@ -20,7 +20,7 @@ from langgraph.types import Send
 from talent_agent.graph.nodes import Nodes, WorkflowConfig, unique_candidates
 from talent_agent.graph.state import WorkflowState
 from talent_agent.llm.analyst import Analyst
-from talent_agent.matching import ScoringPolicy
+from talent_agent.matching import ScoringPolicy, interview_shortlist
 from talent_agent.storage.base import Store
 
 __all__ = ["WorkflowConfig", "build_workflow"]
@@ -48,13 +48,18 @@ def build_workflow(
         return [Send("assess_candidate", {"job": state["job"], "candidate": c}) for c in candidates]
 
     def route_interviews(state: WorkflowState):
+        """Only write questions that are missing: kits from an earlier run are kept as they are."""
         ranking = state["comparison"].ranking
-        tasks = [Send("interview_kit", {"job": state["job"], "assessment": None})]
+        have = {k.candidate_id for k in state.get("reused_kits", [])}
+        tasks = []
+        if None not in have:
+            tasks.append(Send("interview_kit", {"job": state["job"], "assessment": None}))
         tasks += [
             Send("interview_kit", {"job": state["job"], "assessment": a})
-            for a in ranking[: config.interview_top_n]
+            for a in interview_shortlist(ranking, config.interview_top_n)
+            if a.candidate_id not in have
         ]
-        return tasks
+        return tasks or "finalize"
 
     graph = StateGraph(WorkflowState)
     graph.add_node("parse_job", nodes.parse_job)
@@ -72,7 +77,7 @@ def build_workflow(
     graph.add_conditional_edges("plan_assessment", route_candidates, ["assess_candidate", "rank"])
     graph.add_edge("assess_candidate", "rank")
     graph.add_edge("rank", "compare")
-    graph.add_conditional_edges("compare", route_interviews, ["interview_kit"])
+    graph.add_conditional_edges("compare", route_interviews, ["interview_kit", "finalize"])
     graph.add_edge("interview_kit", "finalize")
     graph.add_edge("finalize", END)
 

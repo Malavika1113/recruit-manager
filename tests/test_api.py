@@ -71,7 +71,9 @@ def test_auth_token_enforced(client, monkeypatch):
     assert tc.get("/health").status_code == 200
 
 
-def test_api_without_llm_returns_503_with_guidance(settings, monkeypatch, sample_job_text, sample_resume_paths):
+def test_api_without_llm_returns_503_with_guidance(
+    settings, monkeypatch, sample_job_text, sample_resume_paths
+):
     from talent_agent.llm.analyst import UnavailableAnalyst
 
     c = container_module.build_container(settings, analyst=UnavailableAnalyst())

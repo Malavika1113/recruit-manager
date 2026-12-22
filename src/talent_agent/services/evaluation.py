@@ -7,7 +7,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from talent_agent.domain.schemas import EvaluationReport, InterviewKit, SearchHit
-from talent_agent.graph import ResumeInput, WorkflowConfig, build_workflow
+from talent_agent.graph import ResumeInput, ReusePlan, WorkflowConfig, build_workflow
 from talent_agent.ingestion.loaders import SUPPORTED_EXTENSIONS
 from talent_agent.llm.analyst import Analyst, LLMUnavailableError, UnavailableAnalyst
 from talent_agent.services.report import render_markdown
@@ -80,12 +80,19 @@ class EvaluationService:
         resumes: list[ResumeInput],
         evaluation_id: str | None = None,
         on_progress: ProgressCallback | None = None,
+        reuse: ReusePlan | None = None,
     ) -> EvaluationReport:
+        """Evaluate ``resumes``. With ``reuse``, they are only the new ones: earlier candidates keep their
+        assessment and the job is not extracted again; ranking, comparison and missing kits are redone."""
         self.ensure_llm()
         self.validate_resumes(resumes)
         evaluation_id = evaluation_id or self.create(job_description)
         self.store.set_evaluation_status(evaluation_id, "running")
         state = {"evaluation_id": evaluation_id, "job_description": job_description, "resumes": resumes}
+        if reuse is not None:
+            state.update(
+                job=reuse.job, assessments=list(reuse.assessments), reused_kits=list(reuse.interview_kits)
+            )
         config = {"max_concurrency": self.config.max_concurrency, "run_name": f"evaluation-{evaluation_id}"}
         try:
             final: dict = {}
