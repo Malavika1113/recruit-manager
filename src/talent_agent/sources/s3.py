@@ -28,7 +28,7 @@ logger = logging.getLogger(__name__)
 
 INSTALL_HINT = (
     "Reading resumes from S3 needs the boto3 package. Add it to this project's environment first "
-    "(see 'Resumes from Amazon S3' in README.md)."
+    "(see docs/s3-prerequisites.md)."
 )
 
 

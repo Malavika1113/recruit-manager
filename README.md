@@ -453,16 +453,10 @@ s3://<INBOX_S3_BUCKET>/<INBOX_S3_PREFIX>/
 - **If S3 can't be reached** (no network, expired login, missing permission), local roles keep working and
   the error is logged.
 
-**Setup**
-1. Install `boto3` (AWS's official SDK) into the project environment. This changes `pyproject.toml` and
-   `uv.lock` and downloads packages from PyPI:
-   `uv add --optional s3 boto3`, then `uv sync --extra s3` (add `--extra dev` for the tests).
-2. Sign in with the standard AWS tools, for example `aws sso login --profile <name>`. Never put AWS access
-   keys in `.env` or in the repository.
-3. Give that login a **read-only** policy: `s3:ListBucket` on the bucket (with an `s3:prefix` condition) and
-   `s3:GetObject` on `arn:aws:s3:::<bucket>/<prefix>/*`.
-4. Set `INBOX_S3_BUCKET`, `INBOX_S3_PREFIX`, and if needed `INBOX_S3_REGION` and `INBOX_S3_PROFILE` in `.env`,
-   then restart.
+**Setup.** S3 is off by default and has not been tested against a real bucket yet. Before turning it on,
+follow **[docs/s3-prerequisites.md](docs/s3-prerequisites.md)**: AWS account and bucket, folder layout, a
+read-only AWS login, installing `boto3`, the `.env` settings, network and cost, and the tests still to add.
+Never put AWS access keys in `.env` or in the repository.
 
 **Privacy:** with a bucket configured, job descriptions and resumes are downloaded from AWS to this machine.
 Nothing is uploaded. Leave `INBOX_S3_BUCKET` empty to stay fully local.
