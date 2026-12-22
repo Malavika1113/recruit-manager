@@ -93,12 +93,14 @@ def _roles_panel() -> None:
         st.info("No roles found yet. Add a role folder to the inbox, then click Refresh.")
         return
 
+    from_s3 = any(r.get("source") == "s3" for r in roles)  # the Source column only when S3 is used
     st.dataframe(
         pd.DataFrame(
             [
                 {
                     "Role": r["title"],
                     "Folder": r["role"],
+                    **({"Source": "S3" if r.get("source") == "s3" else "Local"} if from_s3 else {}),
                     "Resumes": r["resume_count"],
                     "Status": ROLE_STATUS.get(r["status"], r["status"])
                     + (" (showing previous results)" if r["stale"] else ""),
@@ -153,10 +155,17 @@ def _close_role_form(role: dict) -> None:
         if role["status"] in BUSY:
             st.info("This role is being evaluated. You can close it when the evaluation has finished.")
             return
-        st.caption(
-            "Use this when the role is filled or no longer needed. The job description, resumes and reports "
-            "move to an archive: nothing is deleted, it is not evaluated again, and you can reopen it."
-        )
+        if role.get("source") == "s3":
+            st.caption(
+                "Use this when the role is filled or no longer needed. Its reports move to an archive and the "
+                "role is no longer evaluated. Its files stay in the S3 bucket (Talentenza only reads it). "
+                "You can reopen it."
+            )
+        else:
+            st.caption(
+                "Use this when the role is filled or no longer needed. The job description, resumes and "
+                "reports move to an archive: nothing is deleted, it is not evaluated again, and you can reopen it."
+            )
         ranking = []
         if role["evaluation_id"]:
             try:

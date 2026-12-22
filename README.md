@@ -333,6 +333,8 @@ All settings come from environment variables or `.env`. See [`.env.example`](.en
 | `QUESTIONS_PER_CANDIDATE` | `8` | Questions per tailored kit |
 | `AUTH_TOKEN` | — | If set, the REST API and the HTTP MCP endpoint require `Authorization: Bearer <token>` |
 | `CLOSED_ROLE_RETENTION_DAYS` | `183` | Days a closed role is kept before the page reminds you to review it |
+| `INBOX_S3_BUCKET`, `INBOX_S3_PREFIX` | — | Optional: also read roles from this Amazon S3 bucket and prefix (read-only). See *Resumes from Amazon S3* |
+| `INBOX_S3_REGION`, `INBOX_S3_PROFILE`, `INBOX_S3_ENDPOINT_URL` | — | AWS region, named AWS profile, and an endpoint only for S3-compatible storage |
 | `UI_USERNAME`, `UI_PASSWORD_HASH` | — | Web page login, set with `ta_ui_login` (only a salted PBKDF2 hash of the password is stored). Empty: the page stays locked |
 | `PUBLIC_API_URL` | — | Public HTTPS URL advertised in `/openapi.json` (needed for ChatGPT GPT Actions) |
 | `API_URL` | `http://localhost:8000` | Where the Streamlit UI finds the API |
@@ -429,6 +431,41 @@ in [`sample_data/inbox/devops-architect`](sample_data/inbox/devops-architect). T
 | `GET /api/v1/roles` | Roles in the inbox with status, title, resume count and evaluation id |
 | `POST /api/v1/roles/refresh` | Rescan the inbox; evaluate new or changed roles |
 | `GET /api/v1/roles/{role}/job` | The role's job description text |
+
+### Resumes from Amazon S3 (optional)
+
+Roles can also come from an S3 bucket, next to the local inbox. Use the same layout under a prefix:
+
+```
+s3://<INBOX_S3_BUCKET>/<INBOX_S3_PREFIX>/
+├── data-engineer/
+│   ├── job.md
+│   └── resumes/            # .pdf, .docx, .txt, .md
+└── ...
+```
+
+- **Read-only.** Talentenza only lists and downloads objects. It never writes to or deletes from the bucket.
+- **Same features.** Scoring, duplicates, reports, review packs and Refresh work the same. The Roles table
+  shows a **Source** column (Local or S3). Unchanged files are not downloaded again on the next Refresh.
+- **Closing an S3 role** moves its reports to the archive and hides the role until it is reopened. Its files
+  stay in the bucket. Upcoming roles are always local; activating one makes it a local role.
+- **Name clash.** If a local folder and an S3 role have the same name, the local folder is used.
+- **If S3 can't be reached** (no network, expired login, missing permission), local roles keep working and
+  the error is logged.
+
+**Setup**
+1. Install `boto3` (AWS's official SDK) into the project environment. This changes `pyproject.toml` and
+   `uv.lock` and downloads packages from PyPI:
+   `uv add --optional s3 boto3`, then `uv sync --extra s3` (add `--extra dev` for the tests).
+2. Sign in with the standard AWS tools, for example `aws sso login --profile <name>`. Never put AWS access
+   keys in `.env` or in the repository.
+3. Give that login a **read-only** policy: `s3:ListBucket` on the bucket (with an `s3:prefix` condition) and
+   `s3:GetObject` on `arn:aws:s3:::<bucket>/<prefix>/*`.
+4. Set `INBOX_S3_BUCKET`, `INBOX_S3_PREFIX`, and if needed `INBOX_S3_REGION` and `INBOX_S3_PROFILE` in `.env`,
+   then restart.
+
+**Privacy:** with a bucket configured, job descriptions and resumes are downloaded from AWS to this machine.
+Nothing is uploaded. Leave `INBOX_S3_BUCKET` empty to stay fully local.
 
 ---
 

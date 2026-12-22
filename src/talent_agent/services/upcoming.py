@@ -106,8 +106,8 @@ class UpcomingRoles:
         with self._lock:
             inbox_root = self.inbox.inbox_dir.resolve()
             folder = self.root / role
-            if (inbox_root / role).exists() or folder.exists():
-                raise FileExistsError(f"A role named '{role}' already exists.")
+            if (inbox_root / role).exists() or folder.exists() or self.inbox.get_role(role) is not None:
+                raise FileExistsError(f"A role named '{role}' already exists.")  # also an S3 role
             (folder / "resumes").mkdir(parents=True)
             _write_atomic(folder / JOB_FILES[0], text + "\n")
             plan = RolePlan(
@@ -141,7 +141,7 @@ class UpcomingRoles:
             if _job_file(folder) is None:
                 raise ValueError("Add a job description (job.md or job.txt) before activating this role.")
             target = self.inbox.inbox_dir.resolve() / role
-            if target.exists():
+            if target.exists() or self.inbox.get_role(role) is not None:  # also an open S3 role
                 raise FileExistsError(
                     f"An open role named '{role}' already exists. Rename one of them first."
                 )

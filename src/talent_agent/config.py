@@ -65,6 +65,14 @@ class Settings(BaseSettings):
     # Scan the inbox and evaluate new or changed roles when the API starts. Off by default so tests and
     # other entry points never read real inputs; enable it in .env.
     inbox_evaluate_on_start: bool = False
+    # Optional: also read roles from an Amazon S3 bucket (read-only), next to INBOX_DIR. Empty = off.
+    # Same layout as the inbox: <prefix>/<role>/job.md and <prefix>/<role>/resumes/. Sign-in uses the
+    # standard AWS credential chain (a profile or SSO login); never put AWS keys in .env.
+    inbox_s3_bucket: str = ""
+    inbox_s3_prefix: str = ""
+    inbox_s3_region: str = ""
+    inbox_s3_profile: str = ""  # a named profile from the AWS config on this machine
+    inbox_s3_endpoint_url: str = ""  # only for S3-compatible storage; leave empty for AWS
 
     # Interfaces
     api_host: str = "0.0.0.0"
