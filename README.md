@@ -1,4 +1,4 @@
-# Talent Agent
+# Talentenza
 
 ![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![LangGraph](https://img.shields.io/badge/LangGraph-agent%20workflow-1C3C3C)
@@ -6,10 +6,11 @@
 ![FastAPI](https://img.shields.io/badge/FastAPI-REST%20API-009688?logo=fastapi&logoColor=white)
 ![Streamlit](https://img.shields.io/badge/Streamlit-UI-FF4B4B?logo=streamlit&logoColor=white)
 ![MCP](https://img.shields.io/badge/MCP-Claude%20%7C%20ChatGPT%20%7C%20Copilot-6E56CF)
-![Tests](https://img.shields.io/badge/tests-67%20passing-success)
+![Tests](https://img.shields.io/badge/tests-175%20passing-success)
 
-An evidence-grounded recruitment agent. You give it a job description and a set of resumes (PDF, DOCX,
-TXT, MD). It then:
+**Talentenza** is an evidence-grounded recruitment agent with a web app for recruiters. (The Python package
+is `talent_agent` and the command is `talent-agent`.) You give it a job description and a set of resumes
+(PDF, DOCX, TXT, MD). It then:
 
 1. **Reads the job description** and turns it into atomic, verifiable requirements (must-have vs nice-to-have).
 2. **Parses each resume**: text extraction, section detection, contact extraction, section-aware chunking.
@@ -19,6 +20,19 @@ TXT, MD). It then:
 6. **Scores and ranks candidates** with deterministic, auditable rules, and builds a requirement-by-candidate matrix.
 7. **Writes a comparison** for the hiring manager.
 8. **Generates interview kits**: role-level questions, plus questions tailored to each shortlisted candidate that probe gaps and verify claims.
+
+On top of the screening engine, the **Talentenza web app** adds recruiter workflows:
+
+- **Folder-based screening.** One folder per role, from **local folders or an Amazon S3 bucket** (optional,
+  read-only). Only new or changed resumes are re-evaluated. See [Folder-based screening](#folder-based-screening-no-manual-uploads)
+  and [Resumes from Amazon S3](#resumes-from-amazon-s3-optional).
+- **Possible-duplicate detection** (same email, phone or name): applications are flagged, never merged, and only one
+  copy gets interview questions.
+- **Forward for review:** a PDF review pack for a hiring manager, with contact details hidden by default.
+- **Role lifecycle:** upcoming roles with a planned start date, open roles, and closed roles archived with a
+  6-month retention reminder, plus an Overview landing page.
+- **Web page login** (salted PBKDF2 hash), and a one-click **macOS app** that starts and stops everything.
+- **Claude test mode:** run everything on your own Claude plan, without an API key (made-up resumes only).
 
 You can use it from a **web UI (Streamlit)**, a **REST API (FastAPI)**, a **CLI**, or as an **MCP server**,
 which lets you run it from **Claude** (Desktop, Code, claude.ai), **ChatGPT** and **GitHub Copilot**.
@@ -41,6 +55,8 @@ See [Using it without an API key](#using-it-without-an-api-key-copilot--claude-a
 - [Installation](#installation)
 - [Configuration](#configuration)
 - [Running the agent](#running-the-agent)
+  - [Folder-based screening](#folder-based-screening-no-manual-uploads)
+  - [Resumes from Amazon S3 (optional)](#resumes-from-amazon-s3-optional)
 - [Using it without an API key (Copilot / Claude as the reasoning engine)](#using-it-without-an-api-key-copilot--claude-as-the-reasoning-engine)
 - [Connecting to Claude](#connecting-to-claude)
 - [Connecting to ChatGPT](#connecting-to-chatgpt)
@@ -51,6 +67,9 @@ See [Using it without an API key](#using-it-without-an-api-key-copilot--claude-a
 - [Testing](#testing)
 - [Troubleshooting](#troubleshooting)
 - [Extending](#extending)
+- [Claude test mode (macOS, personal testing)](#claude-test-mode-macos-personal-testing)
+  - [Web page login](#web-page-login)
+  - [Talentenza app](#talentenza-app-claude-test-mode)
 
 ---
 
@@ -81,14 +100,16 @@ flowchart TB
 
     subgraph INTEL["AI and document intelligence"]
         direction LR
-        LLM["LLMs via LangChain<br/>Claude / OpenAI / client model"]
+        LLM["LLMs via LangChain<br/>Claude / OpenAI / local (Ollama)<br/>client model / Claude Code (test)"]
         DOC["Document parsing<br/>pdfplumber, pypdf, python-docx"]
         EMB["Embeddings<br/>fastembed, local ONNX"]
         VER["Evidence checks<br/>rapidfuzz"]
     end
 
     subgraph DATA["Data"]
+        direction LR
         PG[("PostgreSQL + pgvector<br/>HNSW vectors, full-text search")]
+        SRC[("Role inputs<br/>local folders / Amazon S3")]
     end
 
     CL --> MCP
@@ -99,6 +120,7 @@ flowchart TB
     CLI --> SVC
     MCP --> SVC
     SVC --> LG
+    SVC --> SRC
     LG --> LLM
     LG --> DOC
     LG --> EMB
@@ -111,12 +133,15 @@ flowchart TB
 |---|---|
 | Language and typing | Python 3.11+, Pydantic v2, pydantic-settings |
 | Agent orchestration | LangGraph (StateGraph, `Send` fan-out/fan-in), LangChain Core |
-| LLMs | Anthropic Claude, OpenAI (or any OpenAI-compatible endpoint), or the MCP client's own model |
+| LLMs | Anthropic Claude, OpenAI, local models through an OpenAI-compatible endpoint (e.g. Ollama), the MCP client's own model, or the Claude Code CLI (test mode) |
 | Document intelligence | pdfplumber, pypdf, python-docx, regex section and contact extraction |
 | RAG and semantic search | fastembed (BAAI/bge-small-en-v1.5), pgvector HNSW, PostgreSQL full-text search, Reciprocal Rank Fusion |
-| Storage | PostgreSQL 17, SQLAlchemy 2.0, psycopg 3 |
-| Interfaces | FastAPI, Streamlit, Typer CLI, Model Context Protocol (MCP) server |
-| Quality and delivery | pytest (67 tests), Ruff, Docker, Docker Compose, uv |
+| Storage | PostgreSQL 17, SQLAlchemy 2.0, psycopg 3, or an in-memory store |
+| Role inputs | Local folders, or an Amazon S3 bucket via boto3 (optional, read-only) |
+| Interfaces | FastAPI, Streamlit, Typer CLI, Model Context Protocol (MCP) server, macOS launcher app |
+| Security | PBKDF2-hashed web login, bearer-token API auth, macOS sandbox for the Claude Code process |
+| Documents | fpdf2 for PDF review packs |
+| Quality and delivery | pytest (175 tests, offline), Ruff, Docker, Docker Compose, uv |
 
 ## Architecture
 
@@ -160,6 +185,9 @@ flowchart LR
 | **Semantic search (RAG)** | [`storage/`](src/talent_agent/storage): pgvector HNSW cosine search plus PostgreSQL full-text search, merged with Reciprocal Rank Fusion, with retrieval filtered to one candidate during matching |
 | **Multi-step workflow** | [`graph/`](src/talent_agent/graph): a LangGraph `StateGraph` that uses `Send` fan-out/fan-in for parallel resume ingestion, assessment and question generation, with per-branch error isolation |
 | **Structured decision support** | [`matching/`](src/talent_agent/matching): quote verification, weighted scoring, recommendation tiers, ranking and the requirement matrix. Output is an `EvaluationReport` in JSON or Markdown |
+| **Possible duplicates** | [`matching/duplicates.py`](src/talent_agent/matching/duplicates.py): email, phone (any country format) and name matching. Flags only; one copy gets interview questions |
+| **Recruiter workflows** | [`services/`](src/talent_agent/services): folder-based screening with incremental re-evaluation (`inbox.py`), upcoming roles (`upcoming.py`), close/reopen with retention (`inbox.py`), PDF review packs (`forwarding.py`) |
+| **Input sources** | [`sources/`](src/talent_agent/sources): local folders (default) and an optional read-only Amazon S3 bucket, behind one interface |
 
 ### Design choices
 
@@ -171,7 +199,7 @@ flowchart LR
 ## Project layout
 
 ```
-talent-manager/
+recruit-manager/
 ├── src/talent_agent/
 │   ├── config.py               # typed settings (pydantic-settings, .env)
 │   ├── logging_config.py
@@ -179,7 +207,7 @@ talent-manager/
 │   ├── domain/schemas.py       # all Pydantic models (LLM output + workflow records)
 │   ├── ingestion/              # document intelligence (no LLM)
 │   │   ├── loaders.py          #   PDF / DOCX / TXT → normalised text
-│   │   ├── sections.py         #   section detection, contact extraction
+│   │   ├── sections.py         #   section detection, contact extraction (emails, phones)
 │   │   ├── chunker.py          #   section-aware chunking
 │   │   └── pipeline.py         #   parse_resume() → ParsedResume
 │   ├── llm/
@@ -187,7 +215,8 @@ talent-manager/
 │   │   ├── embeddings.py       # fastembed (local) / OpenAI / hash
 │   │   ├── prompts.py          # all prompts, incl. fairness rules
 │   │   ├── analyst.py          # every LLM task behind the Analyst protocol
-│   │   └── sampling.py         # analyst backed by the MCP client's model (sampling)
+│   │   ├── sampling.py         # analyst backed by the MCP client's model (sampling)
+│   │   └── claude_code.py      # Claude test mode: sandboxed Claude Code CLI
 │   ├── storage/
 │   │   ├── base.py             # Store protocol, RRF, BM25
 │   │   ├── models.py           # SQLAlchemy + pgvector tables
@@ -196,30 +225,48 @@ talent-manager/
 │   ├── matching/
 │   │   ├── evidence.py         # quote verification
 │   │   ├── scoring.py          # scoring policy, ranking, matrix
+│   │   ├── duplicates.py       # possible-duplicate flags, interview shortlist
 │   │   └── pipeline.py         # evidence retrieval, scoring, report assembly (shared)
 │   ├── graph/
 │   │   ├── state.py            # workflow state + reducers
 │   │   ├── nodes.py            # node implementations
 │   │   └── workflow.py         # LangGraph wiring
+│   ├── sources/                # where role inputs come from
+│   │   ├── base.py             #   RoleFolder interface, folder layout, role-name rules
+│   │   ├── local.py            #   local folders (default)
+│   │   └── s3.py               #   Amazon S3 bucket (optional, read-only)
 │   ├── services/
 │   │   ├── container.py        # composition root
 │   │   ├── evaluation.py       # use cases shared by every interface
 │   │   ├── host_workflow.py    # host-driven screening (assistant reasons, server scores)
-│   │   ├── inbox.py            # folder-based screening: one folder per role, saved reports
+│   │   ├── inbox.py            # folder-based screening, saved reports, close & reopen
 │   │   ├── upcoming.py         # upcoming roles: planned start date, activate when needed
+│   │   ├── forwarding.py       # forward for review: PDF review packs and their log
 │   │   └── report.py           # Markdown rendering
-│   ├── api/                    # FastAPI app + request models
+│   ├── api/
+│   │   ├── main.py             # FastAPI app
+│   │   ├── schemas.py          # request models
+│   │   └── session.py          # page heartbeat: stop when the web page is closed
 │   ├── mcp_server/
 │   │   ├── server.py           # MCP tools for Claude / ChatGPT / Copilot
 │   │   └── reasoning.py        # picks server LLM / client sampling / host-driven
 │   └── ui/
-│       ├── streamlit_app.py    # Streamlit shell: left-hand menu, one page per HR module + About
-│       ├── views/              # the pages: hiring_overview.py, open/closed/upcoming_roles.py, about.py
+│       ├── streamlit_app.py    # Talentenza shell: login, left-hand menu, one section per HR module
+│       ├── login.py            # web page login (PBKDF2 hash check)
 │       ├── common.py           # API client + safe display of untrusted text
+│       ├── assets/             # logo and icon (SVG)
+│       ├── views/              # the pages: hiring_overview.py, open/closed/upcoming_roles.py, about.py
 │       └── modules/            # overview.py, screening.py (open/closed roles, reports), upcoming.py
-├── tests/                      # offline test suite (fake LLM, in-memory store)
+├── tests/                      # offline test suite (fake LLM, in-memory store), 175 tests
 ├── sample_data/                # sample job + 4 resumes; inbox/devops-architect: JD + 10 resumes
-├── scripts/make_sample_pdfs.py # renders sample resumes as PDFs
+├── scripts/
+│   ├── env.sh                  # self-contained local tools + helpers (ta_api, ta_ui, ta_ui_login, ta_test, ...)
+│   ├── launcher.sh             # starts/stops the API and web page (used by the Talentenza app)
+│   ├── build_app.sh            # builds Talentenza.app (Talentenza.applescript, Talentenza.command)
+│   ├── claude_sandbox.sb       # macOS sandbox profile for Claude test mode
+│   └── make_sample_pdfs.py     # renders sample resumes as PDFs
+├── docs/s3-prerequisites.md    # what is needed before turning on S3
+├── .streamlit/config.toml      # web page theme and settings
 ├── integrations/               # Claude Desktop config, Custom GPT instructions
 ├── .vscode/mcp.json            # GitHub Copilot (VS Code) MCP config
 ├── .github/prompts/            # Copilot prompt file: /screen-candidates
@@ -247,7 +294,8 @@ talent-manager/
 ### 1. Get the code and install dependencies
 
 ```bash
-cd talent-manager
+git clone https://github.com/Malavika1113/recruit-manager.git
+cd recruit-manager
 uv sync --extra dev            # creates .venv, installs everything (incl. test tools)
 ```
 
@@ -317,12 +365,15 @@ All settings come from environment variables or `.env`. See [`.env.example`](.en
 
 | Variable | Default | Description |
 |---|---|---|
-| `LLM_PROVIDER` | `auto` | `auto` (use whichever key is set, else host mode), `anthropic`, `openai`, or `host` (never use a server-side LLM) |
+| `LLM_PROVIDER` | `auto` | `auto` (use whichever key is set, else host mode), `anthropic`, `openai`, `host` (never use a server-side LLM), or `claude_code` ([Claude test mode](#claude-test-mode-macos-personal-testing)) |
 | `MCP_CLIENT_LLM` | `auto` | MCP only. When to use the client's model through MCP sampling: `auto` (only when there is no key), `always`, `never` |
 | `LLM_MODEL` | provider default | `claude-sonnet-5-5` / `gpt-5`. Any model that supports tool calling works |
 | `LLM_TEMPERATURE` | `0` | Ignored for OpenAI reasoning models |
+| `LLM_MAX_TOKENS` | `4096` | Maximum length of each model answer |
 | `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` | — | Credentials |
 | `OPENAI_BASE_URL` | — | OpenAI-compatible endpoint (Azure OpenAI, vLLM, Ollama, LM Studio) |
+| `CLAUDE_CODE_OAUTH_TOKEN` | — | Claude test mode only: token created by `ta_claude_login`, kept in `.env` |
+| `CLAUDE_CODE_PATH`, `CLAUDE_CODE_RUN_DIR` | set by `ta_api_claude` / `.local-env/claude` | Claude test mode only: the Claude Code program and its sandboxed working folder |
 | `EMBEDDING_PROVIDER` | `fastembed` | `fastembed` (local, free), `openai`, `hash` (tests only) |
 | `EMBEDDING_MODEL` / `EMBEDDING_DIM` | `BAAI/bge-small-en-v1.5` / `384` | For OpenAI use `text-embedding-3-small` / `1536` |
 | `STORAGE_BACKEND` | `postgres` | `memory` for a no-database demo (nothing is persisted) |
@@ -331,6 +382,9 @@ All settings come from environment variables or `.env`. See [`.env.example`](.en
 | `MAX_PARALLEL_LLM_CALLS` | `4` | Max concurrent graph branches. Lower it if you hit rate limits |
 | `INTERVIEW_TOP_N` | `3` | Candidates who get a tailored interview kit |
 | `QUESTIONS_PER_CANDIDATE` | `8` | Questions per tailored kit |
+| `INBOX_DIR` | `my_inputs` | Folder-based screening: one folder per role (job description + `resumes/`) |
+| `REPORTS_DIR` | `reports` | Where role reports, closed-role archives and review packs are saved |
+| `INBOX_EVALUATE_ON_START` | `false` | Scan the inbox when the API starts and evaluate new or changed roles |
 | `AUTH_TOKEN` | — | If set, the REST API and the HTTP MCP endpoint require `Authorization: Bearer <token>` |
 | `CLOSED_ROLE_RETENTION_DAYS` | `183` | Days a closed role is kept before the page reminds you to review it |
 | `INBOX_S3_BUCKET`, `INBOX_S3_PREFIX` | — | Optional: also read roles from this Amazon S3 bucket and prefix (read-only). See *Resumes from Amazon S3* |
@@ -338,6 +392,8 @@ All settings come from environment variables or `.env`. See [`.env.example`](.en
 | `UI_USERNAME`, `UI_PASSWORD_HASH` | — | Web page login, set with `ta_ui_login` (only a salted PBKDF2 hash of the password is stored). Empty: the page stays locked |
 | `PUBLIC_API_URL` | — | Public HTTPS URL advertised in `/openapi.json` (needed for ChatGPT GPT Actions) |
 | `API_URL` | `http://localhost:8000` | Where the Streamlit UI finds the API |
+| `API_HOST`, `API_PORT` | `0.0.0.0`, `8000` | Where the API listens. The Talentenza launcher uses `127.0.0.1` (this computer only) |
+| `LOG_LEVEL` | `INFO` | Logging detail |
 
 > **Changing the embedding model** changes the vector dimension. The app detects the mismatch on startup
 > and refuses to run. Run `uv run talent-agent reset-index` to re-create the resume index. Evaluations are kept.
@@ -363,7 +419,7 @@ The UI is called **Talentenza**. Its left-hand menu groups pages by HR module, s
 added later. The **Hiring Operations** section has four pages:
 - **Overview** (the landing page): what the module does, a card per roles page with live counts (resumes, roles due to start, roles past retention) and a link to it, a **Needs your attention** list, and the four steps: plan, screen, review, close.
 - **Open roles**, with five tabs:
-  - **Roles**: every role folder in the inbox, its job description, status and full report (see below), with a **Refresh** button.
+  - **Roles**: every role in the inbox (and in the S3 bucket, if set), its job description, status and full report (see below), with a **Close role** form and a **Refresh** button.
   - **Upload & evaluate**: upload resumes and paste a job description by hand.
   - **Reports**: any past evaluation: ranking cards, the requirement matrix, evidence for each candidate (verified or unverified quotes), interview kits, and Markdown/JSON downloads.
   - **Forwarded**: review packs created for candidates (see below).
@@ -583,7 +639,7 @@ The agent runs as an MCP server, so Claude can call its tools directly. Make sur
      "mcpServers": {
        "talent-agent": {
          "command": "uv",
-         "args": ["--directory", "D:/path/to/talent-manager", "run", "talent-agent", "mcp"]
+         "args": ["--directory", "D:/path/to/recruit-manager", "run", "talent-agent", "mcp"]
        }
      }
    }
@@ -592,7 +648,7 @@ The agent runs as an MCP server, so Claude can call its tools directly. Make sur
    If Claude can't find `uv`, use its full path. Find it with `where uv` on Windows or `which uv` on macOS/Linux.)
 3. Fully quit and restart Claude Desktop. The `talent-agent` tools then appear under the tools (🔨) menu.
 4. Ask, for example:
-   > Evaluate the resumes in `D:/path/to/talent-manager/sample_data/resumes` against the job description in
+   > Evaluate the resumes in `D:/path/to/recruit-manager/sample_data/resumes` against the job description in
    > `sample_data/job_descriptions/senior_backend_engineer.md`. Then tell me who to shortlist and why.
 
    Claude reads the job description, calls `evaluate_candidates`, and can follow up with
@@ -604,7 +660,7 @@ The repository ships a project-scoped [`.mcp.json`](.mcp.json). Open Claude Code
 `talent-agent` server when prompted. To register the server yourself:
 
 ```bash
-claude mcp add talent-agent -- uv --directory /absolute/path/to/talent-manager run talent-agent mcp
+claude mcp add talent-agent -- uv --directory /absolute/path/to/recruit-manager run talent-agent mcp
 # or, against the remote endpoint:
 claude mcp add --transport http talent-agent http://localhost:8765/mcp --header "Authorization: Bearer $AUTH_TOKEN"
 ```
@@ -754,7 +810,13 @@ Interactive docs are at `http://localhost:8000/docs`.
 | `GET /api/v1/upcoming-roles` · `POST /api/v1/upcoming-roles` | Upcoming roles: list (soonest first) and add `{role, job_description, planned_start, note}` |
 | `GET /api/v1/upcoming-roles/{role}/job` · `PATCH /api/v1/upcoming-roles/{role}` | Its job description; change `{planned_start, note}` |
 | `POST /api/v1/upcoming-roles/{role}/activate` | Move it to the open roles |
+| `POST /api/v1/evaluations/{id}/candidates/{candidate_id}/forward` | `{reviewer, reason, include_contacts, forwarded_by}` → creates a PDF review pack (nothing is sent) |
+| `GET /api/v1/forwards` · `GET /api/v1/forwards/{id}/pack.pdf` | List review packs; download one |
 | `GET /health` | Liveness |
+
+The web page also uses three internal endpoints, not shown in `/docs`: `GET /api/v1/session`,
+`POST /api/v1/session/heartbeat` and `POST /api/v1/session/stop`. They let the launcher stop everything when
+the page is closed or **Stop Talentenza** is pressed. All `/api/v1` endpoints require `AUTH_TOKEN` when it is set.
 
 ```bash
 curl -X POST http://localhost:8000/api/v1/evaluations \
@@ -796,7 +858,7 @@ curl -X POST http://localhost:8000/api/v1/evaluations \
 ## Testing
 
 ```bash
-uv run pytest                 # offline: fake LLM, in-memory store, hashing embedder (67 tests)
+uv run pytest                 # offline: fake LLM, in-memory store, hashing embedder (175 tests)
 uv run pytest --cov=talent_agent
 uv run ruff check src tests
 ```
@@ -807,6 +869,16 @@ It also covers LLM mode selection and the no-key paths over the real MCP protoco
 - a host-driven screening driven entirely through the step tools;
 - legacy MCP sampling running the full workflow on the "client's model";
 - a current-protocol client falling back to host-driven mode.
+
+The Talentenza features are covered too:
+- folder-based screening: saved reports, incremental re-evaluation, identical copies counted once;
+- possible duplicates and phone numbers in many country formats;
+- PDF review packs (contact hiding, the log, the download);
+- close, reopen and the retention reminder; upcoming roles and activation;
+- the web pages, rendered in memory: login and logout, Overview, Open, Closed and Upcoming roles, About;
+- Claude test mode (sandbox, token handling and error handling, without calling Claude) and the page session used by the launcher.
+
+The S3 source has no tests yet; see [docs/s3-prerequisites.md](docs/s3-prerequisites.md).
 
 ## Troubleshooting
 
