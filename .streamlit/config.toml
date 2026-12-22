@@ -1,0 +1,35 @@
+# Streamlit settings for private, local-only use.
+# Streamlit reads this file when started from the project folder.
+
+[server]
+# Serve the web page to this Mac only (default would be every network interface)
+address = "127.0.0.1"
+port = 8501
+# No first-run email prompt (it would create ~/.streamlit/ outside this project) and
+# no automatic browser opening: open http://localhost:8501 yourself.
+headless = true
+
+[browser]
+# Do not send usage statistics to Streamlit / Snowflake
+gatherUsageStats = false
+# Address shown and opened in the browser
+serverAddress = "localhost"
+
+# Look and feel: light, professional (soft blue-grey page, white sidebar, indigo accents).
+# Fonts and icons are bundled with Streamlit, so nothing is loaded from the internet.
+[theme]
+base = "light"
+primaryColor = "#4F46E5"
+backgroundColor = "#F5F7FB"
+secondaryBackgroundColor = "#EAEDF6"
+textColor = "#1F2937"
+linkColor = "#4338CA"
+borderColor = "#DDE2EE"
+baseRadius = "0.6rem"
+showWidgetBorder = true
+showSidebarBorder = true
+
+[theme.sidebar]
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#EEF0FD"
+borderColor = "#E3E7F1"

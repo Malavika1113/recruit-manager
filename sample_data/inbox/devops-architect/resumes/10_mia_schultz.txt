@@ -1,0 +1,30 @@
+Mia Schultz
+Data Engineer
+mia.schultz@example.com | +49 151 0000 0110 | github.com/miaschultz-example
+Hamburg, Germany
+
+SUMMARY
+Data engineer with 6 years of experience building batch and streaming data pipelines. Manages the
+infrastructure for the data platform and wants to move into a DevOps or platform role.
+
+EXPERIENCE
+
+Senior Data Engineer, Hanse Logistics (May 2022 - Present)
+- Build Spark and Airflow pipelines processing 2 TB of shipment data per day on AWS.
+- Wrote Terraform for the data platform: S3 buckets, Glue jobs, EMR clusters and IAM roles.
+- Run Airflow on a small Amazon EKS cluster with Helm; upgraded it twice.
+- Created GitHub Actions workflows that test and deploy data pipelines.
+
+Data Engineer, Elbe Analytics (Aug 2019 - Apr 2022)
+- Developed Python ETL jobs and dbt models on PostgreSQL and Snowflake.
+- Containerised ETL jobs with Docker.
+
+SKILLS
+Python, SQL, Spark, Airflow, dbt, Kafka, AWS (S3, Glue, EMR, EKS basics), Terraform, Docker, Helm (basic),
+GitHub Actions, PostgreSQL, Snowflake
+
+EDUCATION
+MSc Data Science, University of Hamburg, 2019
+
+CERTIFICATIONS
+AWS Certified Data Engineer - Associate (2024)

@@ -12,6 +12,7 @@ from talent_agent.domain.schemas import (
     RequirementAssessmentBatch,
     SearchHit,
 )
+from talent_agent.matching.duplicates import flag_duplicates
 from talent_agent.matching.evidence import verify_evidence
 from talent_agent.matching.scoring import ScoringPolicy, build_assessment, build_matrix, rank_candidates
 from talent_agent.storage.base import Store
@@ -41,7 +42,7 @@ def score_candidate(
 
 
 def build_comparison(job: JobRequirements, assessments: list[CandidateAssessment]) -> ComparisonReport:
-    ranking = rank_candidates(assessments)
+    ranking = flag_duplicates(rank_candidates(assessments))
     return ComparisonReport(ranking=ranking, matrix=build_matrix(job, ranking))
 
 

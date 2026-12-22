@@ -9,11 +9,20 @@ from talent_agent.domain.schemas import CandidateRecord, InterviewKit
 from talent_agent.graph.state import AssessTask, IngestTask, InterviewTask, WorkflowState
 from talent_agent.ingestion import parse_resume
 from talent_agent.llm.analyst import Analyst
-from talent_agent.matching import ScoringPolicy
+from talent_agent.matching import ScoringPolicy, interview_shortlist
 from talent_agent.matching.pipeline import build_comparison, build_report, gather_evidence, score_candidate
 from talent_agent.storage.base import Store
 
 logger = logging.getLogger(__name__)
+
+# Errors starting with this mean a candidate could not be fully assessed. The folder screening
+# (services/inbox.py) then marks the role as failed instead of saving an incomplete ranking.
+ASSESSMENT_FAILED = "Assessment failed for"
+ASSESS_ATTEMPTS = 2
+
+
+class IncompleteAssessmentError(RuntimeError):
+    pass
 
 
 @dataclass
@@ -36,6 +45,8 @@ class Nodes:
 
     # 1. Understand the job --------------------------------------------------------------
     def parse_job(self, state: WorkflowState) -> dict:
+        if state.get("job"):  # reused from an earlier evaluation of the same job description
+            return {}
         job = self.analyst.extract_job(state["job_description"])
         if not job.requirements:
             raise ValueError("No requirements could be extracted from the job description.")
@@ -77,11 +88,31 @@ class Nodes:
         job, candidate = task["job"], task["candidate"]
         try:
             evidence = gather_evidence(self.store, job, candidate.candidate_id, self.config.retrieval_top_k)
-            batch = self.analyst.assess(job, candidate.profile, evidence)
+            batch = self._complete_assessment(job, candidate, evidence)
             return {"assessments": [score_candidate(self.store, job, candidate, batch, self.policy)]}
         except Exception as exc:
             logger.exception("Failed to assess %s", candidate.profile.full_name)
-            return {"errors": [f"Assessment failed for {candidate.profile.full_name}: {exc}"]}
+            return {"errors": [f"{ASSESSMENT_FAILED} {candidate.profile.full_name}: {exc}"]}
+
+    def _complete_assessment(self, job, candidate, evidence):
+        """Ask again if the model skipped requirements; never score a partly assessed candidate."""
+        expected = {r.id for r in job.requirements}
+        missing: list[str] = []
+        for attempt in range(1, ASSESS_ATTEMPTS + 1):
+            batch = self.analyst.assess(job, candidate.profile, evidence)
+            missing = sorted(expected - {a.requirement_id for a in batch.assessments}, key=_req_order)
+            if not missing:
+                return batch
+            logger.warning(
+                "%s: no judgement for %s (attempt %d of %d)",
+                candidate.profile.full_name,
+                ", ".join(missing),
+                attempt,
+                ASSESS_ATTEMPTS,
+            )
+        raise IncompleteAssessmentError(
+            f"the AI did not judge {len(missing)} of {len(expected)} requirements ({', '.join(missing)})"
+        )
 
     # 4. Deterministic scoring and ranking ------------------------------------------------
     def rank(self, state: WorkflowState) -> dict:
@@ -123,13 +154,16 @@ class Nodes:
 
     # 7. Assemble and persist --------------------------------------------------------------
     def finalize(self, state: WorkflowState) -> dict:
-        report = build_report(
-            state["evaluation_id"],
-            state["job"],
-            state["comparison"],
-            state.get("interview_kits", []),
-            state.get("errors", []),
-        )
+        comparison = state["comparison"]
+        shortlist = {
+            a.candidate_id for a in interview_shortlist(comparison.ranking, self.config.interview_top_n)
+        }
+        kits = [
+            k
+            for k in [*state.get("reused_kits", []), *state.get("interview_kits", [])]
+            if k.candidate_id is None or k.candidate_id in shortlist  # drop kits of candidates who left
+        ]
+        report = build_report(state["evaluation_id"], state["job"], comparison, kits, state.get("errors", []))
         self.store.save_report(report)
         return {"report": report}
 
@@ -137,3 +171,8 @@ class Nodes:
 def unique_candidates(candidates: list[CandidateRecord]) -> list[CandidateRecord]:
     """The same file uploaded twice in one batch must only be assessed once."""
     return list({c.candidate_id: c for c in candidates}.values())
+
+
+def _req_order(rid: str) -> tuple[int, str]:
+    digits = "".join(ch for ch in rid if ch.isdigit())
+    return (int(digits) if digits else 0, rid)

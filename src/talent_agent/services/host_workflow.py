@@ -30,7 +30,7 @@ from talent_agent.graph import ResumeInput, WorkflowConfig
 from talent_agent.ingestion import parse_resume
 from talent_agent.ingestion.sections import guess_name
 from talent_agent.llm import prompts
-from talent_agent.matching import ScoringPolicy
+from talent_agent.matching import ScoringPolicy, interview_shortlist
 from talent_agent.matching.pipeline import build_comparison, build_report, gather_evidence, score_candidate
 from talent_agent.services.report import render_markdown
 from talent_agent.storage.base import Store
@@ -263,7 +263,7 @@ class HostWorkflow:
         if not assessments:
             raise HostWorkflowError("No candidate has been assessed yet.")
         comparison = build_comparison(job, assessments)
-        shortlist = comparison.ranking[: self.config.interview_top_n]
+        shortlist = interview_shortlist(comparison.ranking, self.config.interview_top_n)
         return {
             "evaluation_id": evaluation_id,
             "not_yet_assessed": self._remaining(draft),

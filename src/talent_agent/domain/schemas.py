@@ -70,7 +70,10 @@ class RequirementCategory(str, Enum):
 class Requirement(BaseModel):
     id: str = Field(description="Short stable identifier, e.g. 'R1', 'R2' ... in order of appearance.")
     description: str = Field(
-        description="One atomic, verifiable requirement, e.g. '5+ years of Python in production'."
+        description=(
+            "One requirement per item listed in the posting, in its own words, "
+            "e.g. '5+ years of Python in production'."
+        )
     )
     category: RequirementCategory
     importance: Importance = Field(
@@ -210,10 +213,21 @@ class Recommendation(str, Enum):
     no = "no"
 
 
+class DuplicateMatch(BaseModel):
+    """Another resume in the same ranking that may belong to the same person."""
+
+    candidate_id: str
+    candidate_name: str
+    filename: str
+    reasons: list[str] = Field(description="What matched: email, phone and/or name.")
+
+
 class CandidateAssessment(BaseModel):
     candidate_id: str
     candidate_name: str
     filename: str
+    email: str | None = None
+    phone: str | None = None
     score: float = Field(description="0-100 weighted requirement coverage.")
     must_have_coverage: float = Field(description="0-1 share of must-have requirements met (partial = 0.5).")
     recommendation: Recommendation
@@ -225,6 +239,10 @@ class CandidateAssessment(BaseModel):
     risks: list[str] = Field(default_factory=list)
     evidence_verification_rate: float = Field(
         default=0.0, description="Share of quoted evidence that was found verbatim in the resume."
+    )
+    possible_duplicates: list[DuplicateMatch] = Field(
+        default_factory=list,
+        description="Other resumes in this ranking with the same email, phone or name. A person decides.",
     )
 
 

@@ -1,0 +1,33 @@
+Kenji Watanabe
+Senior Site Reliability Engineer
+kenji.watanabe@example.com | +81 90 0000 0105 | github.com/kenjiw-example
+Tokyo, Japan
+
+SUMMARY
+Site reliability engineer with 8 years of experience keeping large consumer services reliable on Google
+Cloud. Strong in Kubernetes operations, observability and incident response.
+
+EXPERIENCE
+
+Senior Site Reliability Engineer, Sakura Streaming (Apr 2021 - Present)
+- Run 12 GKE clusters serving 15 million monthly users; lead cluster upgrades and capacity planning.
+- Defined SLOs and error budgets for 20 services with product teams; reduced paging alerts by 60%.
+- Rolled out OpenTelemetry tracing and a Prometheus, Thanos and Grafana stack across all clusters.
+- Incident commander for major incidents; run blameless postmortems and track follow-up actions.
+- Maintain Terraform modules for GKE node pools, Cloud SQL and networking.
+- Write Go and Python tools for automated failover testing.
+
+Site Reliability Engineer, Hikari Games (Jun 2018 - Mar 2021)
+- Migrated game backends from virtual machines to Kubernetes.
+- Built GitLab CI pipelines with canary deployments.
+
+SKILLS
+GCP (GKE, Cloud SQL, Pub/Sub, IAM), Kubernetes, Terraform, GitLab CI, Prometheus, Thanos, Grafana,
+OpenTelemetry, SLOs, incident management, Go, Python, Bash, Linux
+
+EDUCATION
+BEng Information Engineering, Osaka University, 2018
+
+CERTIFICATIONS
+Google Cloud Professional Cloud DevOps Engineer (2022)
+Certified Kubernetes Administrator (CKA) (2021)

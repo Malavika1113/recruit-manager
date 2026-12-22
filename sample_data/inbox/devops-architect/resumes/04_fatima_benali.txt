@@ -1,0 +1,32 @@
+Fatima Benali
+Cloud DevOps Engineer
+fatima.benali@example.com | +212 600 000 104 | linkedin.com/in/fatima-benali-example
+Casablanca, Morocco
+
+SUMMARY
+Cloud DevOps engineer with 5 years of experience on Microsoft Azure. Builds Azure DevOps pipelines and
+runs workloads on Azure Kubernetes Service (AKS) for a fintech company.
+
+EXPERIENCE
+
+Cloud DevOps Engineer, Atlas Pay (Jan 2022 - Present)
+- Operate 4 AKS clusters hosting 30 services; handled two Kubernetes version upgrades with no downtime.
+- Build and maintain multi-stage YAML pipelines in Azure DevOps with approvals and automated tests.
+- Write infrastructure as code mainly in Bicep; introduced Terraform for shared networking in 2024.
+- Store secrets in Azure Key Vault and wired them into pipelines and AKS with managed identities.
+- Added container image scanning with Trivy to every pipeline.
+
+Junior Cloud Engineer, Maghreb Consulting Group (Jun 2020 - Dec 2021)
+- Migrated on-premises Windows applications to Azure App Service.
+- Wrote PowerShell scripts for backups and user provisioning.
+
+SKILLS
+Azure (AKS, App Service, Key Vault, Azure Monitor, Entra ID), Azure DevOps, Bicep, ARM templates,
+Terraform (intermediate), Kubernetes, Helm, Docker, Trivy, PowerShell, Python, Bash
+
+EDUCATION
+Master in Computer Engineering, Ecole Nationale Superieure d'Informatique, 2020
+
+CERTIFICATIONS
+Microsoft Certified: DevOps Engineer Expert (AZ-400) (2023)
+Microsoft Certified: Azure Administrator Associate (AZ-104) (2022)

@@ -1,0 +1,25 @@
+(version 1)
+; macOS sandbox for the background Claude process (see src/talent_agent/llm/claude_code.py).
+; Enforced by the operating system, whatever the program or a crafted resume tries to do.
+; Parameters: HOME_DIR (/Users), RUN_DIR (.local-env/claude in this project), CLAUDE_BIN (the program).
+(allow default)
+
+; Writing: only the private run folder, plus the null/terminal devices.
+(deny file-write*)
+(allow file-write* (subpath (param "RUN_DIR")))
+(allow file-write-data (literal "/dev/null") (literal "/dev/dtracehelper") (literal "/dev/tty"))
+
+; Reading: nothing in any user's files, other drives or temp folders, except the run folder and the program.
+; Resumes are NOT readable either; the agent passes the needed text in directly.
+(deny file-read* (subpath (param "HOME_DIR")) (subpath "/Volumes") (subpath "/private/tmp") (subpath "/private/var/folders"))
+(allow file-read-metadata (subpath (param "HOME_DIR")))
+(allow file-read* (subpath (param "RUN_DIR")) (literal (param "CLAUDE_BIN")))
+
+; No other programs, and no access to the Mac keychain (where the normal Claude sign-in is stored).
+(deny process-exec*)
+(allow process-exec* (literal (param "CLAUDE_BIN")))
+(deny mach-lookup (global-name "com.apple.SecurityServer") (global-name "com.apple.securityd.xpc"))
+
+; Network: outgoing HTTPS and name lookup only; nothing can connect in.
+(deny network*)
+(allow network-outbound (remote tcp "*:443") (literal "/private/var/run/mDNSResponder"))

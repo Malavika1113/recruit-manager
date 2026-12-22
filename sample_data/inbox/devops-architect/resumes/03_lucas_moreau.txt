@@ -1,0 +1,33 @@
+Lucas Moreau
+DevOps Engineer
+lucas.moreau@example.com | +33 6 00 00 01 03 | linkedin.com/in/lucas-moreau-example
+Lyon, France
+
+SUMMARY
+DevOps engineer with 4 years of experience automating AWS infrastructure and delivery pipelines for
+a SaaS product. Comfortable with Terraform, Jenkins and Amazon EKS.
+
+EXPERIENCE
+
+DevOps Engineer, Ticketline SAS (Mar 2023 - Present)
+- Manage 2 Amazon EKS clusters (staging and production) running 25 microservices with Helm.
+- Wrote Terraform for VPCs, RDS databases and S3 buckets; reviewed pull requests from developers.
+- Maintain 40 Jenkins pipelines; added automated integration tests and Slack notifications.
+- Set up Prometheus and Grafana dashboards for API latency and error rates; tuned alert rules.
+- Automated certificate renewal and DNS changes with Python scripts.
+
+Systems Administrator, Rhone Hosting (Sep 2021 - Feb 2023)
+- Administered 150 Linux servers and VMware virtual machines.
+- Wrote Ansible playbooks for server hardening and package updates.
+- Participated in a 24/7 on-call rotation.
+
+SKILLS
+AWS (EKS, EC2, RDS, S3, IAM), Kubernetes, Helm, Terraform, Jenkins, Docker, Ansible, Prometheus, Grafana,
+Python, Bash, Linux, Git
+
+EDUCATION
+Licence Professionnelle Systemes et Reseaux, Universite Lyon 1, 2021
+
+CERTIFICATIONS
+AWS Certified SysOps Administrator - Associate (2024)
+HashiCorp Certified: Terraform Associate (2023)
