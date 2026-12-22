@@ -18,6 +18,10 @@ Closing a role moves its folder to ``INBOX_DIR/_closed/<archive-id>/`` and its r
 ``REPORTS_DIR/_closed/<archive-id>/`` (with ``closure.json``: why, who was hired, keep-until date).
 Folders starting with ``_`` are never scanned, so a closed role is not evaluated again. Reopening moves
 both back. Nothing is deleted.
+
+Roles can also come from an Amazon S3 bucket (``sources/s3.py``, read-only), next to the local ones. For an
+S3 role, closing moves only its reports to the archive and records it as closed (the bucket is unchanged);
+the role is skipped until it is reopened. If a local and an S3 role share a name, the local one is used.
 """
 
 from __future__ import annotations
@@ -38,25 +42,28 @@ from pydantic import BaseModel
 from talent_agent.domain.schemas import CandidateAssessment, EvaluationReport, utcnow
 from talent_agent.graph import ResumeInput, ReusePlan
 from talent_agent.graph.nodes import ASSESSMENT_FAILED
-from talent_agent.ingestion.loaders import SUPPORTED_EXTENSIONS
 from talent_agent.ingestion.pipeline import parse_resume
 from talent_agent.llm.prompts import PROMPT_VERSION
 from talent_agent.matching import flag_duplicates, interview_shortlist
 from talent_agent.services.evaluation import EvaluationService
 from talent_agent.services.report import render_markdown
+from talent_agent.sources.base import JOB_FILES, RESUMES_DIR, InputFile, RoleFolder, SourceKind
+from talent_agent.sources.base import ROLE_NAME as _ROLE_NAME
+from talent_agent.sources.local import job_file as _job_file
+from talent_agent.sources.local import resume_files as _resume_files
+from talent_agent.sources.local import scan as _scan_local
+from talent_agent.sources.s3 import S3RoleSource
 from talent_agent.storage.base import Store
+
+# Re-exported for services/upcoming.py
+__all__ = ["JOB_FILES", "RESUMES_DIR", "_ROLE_NAME", "_job_file", "_resume_files"]
 
 logger = logging.getLogger(__name__)
 
-JOB_FILES = ("job.md", "job.txt")
-RESUMES_DIR = "resumes"
 FINGERPRINT_VERSION = "2"
 # Bumped when the way contact details are read changes: saved reports then re-read them once (no AI).
 # 2: duplicate detection; 3: phone numbers in any grouping (e.g. "+91 98450 00107").
 CONTACTS_VERSION = 3
-# Folder names are shown in the UI and reused as folder names under REPORTS_DIR.
-_ROLE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _.-]{0,99}$")
-
 CLOSED_DIR = "_closed"  # starts with "_", so the role scan never picks it up
 CLOSURE_FILE = "closure.json"
 CloseReason = Literal["filled", "cancelled", "on_hold"]
@@ -73,6 +80,7 @@ class RoleStatus(BaseModel):
     stale: bool = False  # True while showing an older report for a role that is being re-evaluated
     error: str | None = None
     updated_at: datetime | None = None
+    source: SourceKind = "local"  # where its job description and resumes are read from
 
 
 class ClosedRole(BaseModel):
@@ -89,6 +97,7 @@ class ClosedRole(BaseModel):
     resume_count: int = 0
     evaluation_id: str | None = None
     past_retention: bool = False  # worked out when listed
+    source: SourceKind = "local"  # an S3 role's files stay in the bucket while it is closed
 
 
 class RoleBusyError(Exception):
@@ -113,6 +122,7 @@ class RoleInbox:
         reports_dir: str | Path,
         settings_fingerprint: str = "",
         retention_days: int = 183,
+        s3: S3RoleSource | None = None,
     ):
         self.evaluations = evaluations
         self.store = store
@@ -120,9 +130,10 @@ class RoleInbox:
         self.reports_dir = Path(reports_dir)
         self.settings_fingerprint = settings_fingerprint
         self.retention_days = retention_days
+        self.s3 = s3
         self._lock = threading.RLock()
         self._roles: dict[str, RoleStatus] = {}
-        self._paths: dict[str, Path] = {}
+        self._paths: dict[str, RoleFolder] = {}
         self._queue: deque[str] = deque()
         self._worker: threading.Thread | None = None
 
@@ -130,17 +141,21 @@ class RoleInbox:
 
     def list_roles(self) -> list[RoleStatus]:
         with self._lock:
-            return [r.model_copy() for r in sorted(self._roles.values(), key=lambda r: r.title.lower())]
+            return [self._status_copy(r) for r in sorted(self._roles.values(), key=lambda r: r.title.lower())]
 
     def get_role(self, role: str) -> RoleStatus | None:
         with self._lock:
             status = self._roles.get(role)
-            return status.model_copy() if status else None
+            return self._status_copy(status) if status else None
+
+    def _status_copy(self, status: RoleStatus) -> RoleStatus:
+        folder = self._paths.get(status.role)
+        return status.model_copy(update={"source": folder.source if folder else status.source})
 
     def job_text(self, role: str) -> str | None:
         with self._lock:
             folder = self._paths.get(role)
-        job_file = _job_file(folder) if folder else None
+        job_file = folder.job_file() if folder else None
         return _read_text(job_file) if job_file else None
 
     def resume_text(self, evaluation_id: str, filename: str) -> str | None:
@@ -151,7 +166,7 @@ class RoleInbox:
             folder = self._paths.get(role) if role else None
         if folder is None:
             return None
-        for f in _resume_files(folder):
+        for f in folder.resume_files():
             if f.name == filename:
                 return parse_resume(f.name, f.read_bytes()).text
         return None
@@ -174,7 +189,9 @@ class RoleInbox:
             if status.status in ("queued", "evaluating"):
                 raise RoleBusyError("The role is being evaluated. Close it when the evaluation has finished.")
             inbox_root = self.inbox_dir.resolve()
-            if folder.parent != inbox_root or folder.is_symlink():
+            local = folder.source == "local"
+            path = folder.path if local else None  # an S3 role's files stay in the bucket
+            if local and (path.parent != inbox_root or path.is_symlink()):
                 raise ValueError("Only role folders directly inside the inbox can be closed.")
             hired_name = None
             if hired_candidate_id:
@@ -195,19 +212,21 @@ class RoleInbox:
             archive_id = f"{role}-{now:%Y%m%d-%H%M%S}"
             inbox_archive = inbox_root / CLOSED_DIR / archive_id
             reports_archive = self.reports_dir.resolve() / CLOSED_DIR / archive_id
-            if inbox_archive.exists() or reports_archive.exists():
+            if (local and inbox_archive.exists()) or reports_archive.exists():
                 raise FileExistsError("An archive with this name already exists. Try again in a second.")
             report_folder = self._report_folder(role)
-            inbox_archive.parent.mkdir(parents=True, exist_ok=True)
             reports_archive.parent.mkdir(parents=True, exist_ok=True)
-            folder.rename(inbox_archive)
+            if local:
+                inbox_archive.parent.mkdir(parents=True, exist_ok=True)
+                path.rename(inbox_archive)
             try:
                 if report_folder.is_dir() and not report_folder.is_symlink():
                     report_folder.rename(reports_archive)
                 else:
                     reports_archive.mkdir()
             except OSError:
-                inbox_archive.rename(folder)  # undo, so the role is not left half-closed
+                if local:
+                    inbox_archive.rename(path)  # undo, so the role is not left half-closed
                 raise
             closed = ClosedRole(
                 archive_id=archive_id,
@@ -222,6 +241,7 @@ class RoleInbox:
                 keep_until=now + timedelta(days=self.retention_days),
                 resume_count=status.resume_count,
                 evaluation_id=status.evaluation_id,
+                source=folder.source,
             )
             _write_atomic(reports_archive / CLOSURE_FILE, closed.model_dump_json(indent=2))
             self._roles.pop(role, None)
@@ -262,13 +282,15 @@ class RoleInbox:
             target = inbox_root / closed.role
             report_source = reports_root / CLOSED_DIR / archive_id
             report_target = reports_root / closed.role
-            if not source.is_dir():
+            local = closed.source == "local"  # an S3 role's files never left the bucket
+            if local and not source.is_dir():
                 raise FileNotFoundError("The archived role folder is missing.")
-            if target.exists() or report_target.exists():
+            if (local and target.exists()) or closed.role in self._roles or report_target.exists():
                 raise FileExistsError(
                     f"A role named '{closed.role}' already exists. Rename one of them first."
                 )
-            source.rename(target)
+            if local:
+                source.rename(target)
             history = report_source / f"closure-{closed.closed_at:%Y%m%d-%H%M%S}-reopened.json"
             (report_source / CLOSURE_FILE).rename(history)  # keeps a record that it was closed once
             report_source.rename(report_target)
@@ -309,13 +331,13 @@ class RoleInbox:
         if worker:
             worker.join(timeout)
 
-    def _refresh_role(self, role: str, folder: Path) -> None:
+    def _refresh_role(self, role: str, folder: RoleFolder) -> None:
         current = self._roles.get(role)
         if current and current.status in ("queued", "evaluating"):
             return  # already being handled; a later refresh picks up further changes
 
-        job_file = _job_file(folder)
-        resume_files = _resume_files(folder)
+        job_file = folder.job_file()
+        resume_files = folder.resume_files()
         title = _title_from_job(job_file, role)
         if job_file is None:
             self._roles[role] = RoleStatus(role=role, title=title, status="missing_job")
@@ -383,10 +405,10 @@ class RoleInbox:
                 self._roles[role].status = "evaluating"
             self._evaluate(role, folder)
 
-    def _evaluate(self, role: str, folder: Path) -> None:
+    def _evaluate(self, role: str, folder: RoleFolder) -> None:
         try:
-            job_file = _job_file(folder)
-            resume_files = _resume_files(folder)
+            job_file = folder.job_file()
+            resume_files = folder.resume_files()
             if job_file is None or not resume_files:
                 raise FileNotFoundError("The job description or resumes were removed during evaluation.")
             inputs = self._read_inputs(job_file, resume_files)
@@ -425,20 +447,29 @@ class RoleInbox:
 
     # ----------------------------------------------------------- inputs & disk
 
-    def _scan_role_folders(self) -> dict[str, Path]:
-        root = self.inbox_dir.resolve()
-        if not root.is_dir():
-            return {}
-        roles = {}
-        for entry in sorted(root.iterdir()):
-            if not entry.is_dir() or not _ROLE_NAME.match(entry.name):
-                continue  # skips files, hidden folders and unusual names
-            if not entry.resolve().is_relative_to(root):
-                continue  # a link pointing outside the inbox
-            roles[entry.name] = entry.resolve()
+    def _scan_role_folders(self) -> dict[str, RoleFolder]:
+        roles: dict[str, RoleFolder] = dict(_scan_local(self.inbox_dir))
+        if self.s3 is None:
+            return roles
+        try:
+            remote = self.s3.scan()
+        except Exception:  # no network, expired login, missing permission: keep the local roles working
+            logger.exception("Inbox: could not list %s; showing local roles only", self.s3.label)
+            with self._lock:  # keep what was listed before
+                remote = {role: folder for role, folder in self._paths.items() if folder.source == "s3"}
+        closed = {c.role for c in self.list_closed() if c.source == "s3"}
+        for role, folder in remote.items():
+            if role in closed:
+                continue  # closed: its files stay in the bucket, but it is not evaluated
+            if role in roles:
+                logger.warning(
+                    "Inbox: '%s' exists locally and in %s; using the local folder", role, self.s3.label
+                )
+                continue
+            roles[role] = folder
         return roles
 
-    def _read_inputs(self, job_file: Path, resume_files: list[Path]) -> _RoleInputs:
+    def _read_inputs(self, job_file: InputFile, resume_files: list[InputFile]) -> _RoleInputs:
         job_bytes = job_file.read_bytes()
         resumes = [ResumeInput(filename=f.name, data=f.read_bytes()) for f in resume_files]
         self.evaluations.validate_resumes(resumes)
@@ -545,30 +576,7 @@ class RoleInbox:
 # --------------------------------------------------------------------- helpers
 
 
-def _job_file(folder: Path) -> Path | None:
-    for name in JOB_FILES:
-        candidate = folder / name
-        if candidate.is_file() and candidate.resolve().is_relative_to(folder.resolve()):
-            return candidate
-    return None
-
-
-def _resume_files(folder: Path) -> list[Path]:
-    resumes = folder / RESUMES_DIR
-    if not resumes.is_dir():
-        return []
-    root = resumes.resolve()
-    return [
-        f
-        for f in sorted(resumes.iterdir())
-        if f.is_file()
-        and not f.name.startswith((".", "~$"))  # hidden files and Word lock files
-        and f.suffix.lower() in SUPPORTED_EXTENSIONS
-        and f.resolve().is_relative_to(root)
-    ]
-
-
-def _title_from_job(job_file: Path | None, fallback: str) -> str:
+def _title_from_job(job_file: InputFile | None, fallback: str) -> str:
     """Before the LLM has read the job description, use its first line (or the folder name) as title."""
     if job_file is None:
         return fallback
@@ -580,7 +588,7 @@ def _title_from_job(job_file: Path | None, fallback: str) -> str:
     return fallback
 
 
-def _read_text(path: Path) -> str:
+def _read_text(path: InputFile) -> str:
     return path.read_bytes().decode("utf-8", errors="replace")
 
 

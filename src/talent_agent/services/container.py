@@ -13,11 +13,12 @@ from talent_agent.llm import build_chat_model, build_embedder
 from talent_agent.llm.analyst import Analyst, LLMAnalyst, UnavailableAnalyst
 from talent_agent.llm.claude_code import build_claude_code_analyst
 from talent_agent.logging_config import configure_logging
-from talent_agent.services.evaluation import EvaluationService
+from talent_agent.services.evaluation import MAX_FILE_BYTES, EvaluationService
 from talent_agent.services.forwarding import ForwardLog
 from talent_agent.services.host_workflow import HostWorkflow
 from talent_agent.services.inbox import RoleInbox
 from talent_agent.services.upcoming import UpcomingRoles
+from talent_agent.sources.s3 import S3RoleSource
 from talent_agent.storage import Store, build_store
 
 logger = logging.getLogger(__name__)
@@ -81,6 +82,7 @@ def build_container(settings: Settings, analyst: Analyst | None = None) -> Conta
         reports_dir=settings.reports_dir,
         settings_fingerprint=settings.results_fingerprint,
         retention_days=settings.closed_role_retention_days,
+        s3=_s3_source(settings),
     )
     return Container(
         settings=settings,
@@ -93,6 +95,22 @@ def build_container(settings: Settings, analyst: Analyst | None = None) -> Conta
         forwards=ForwardLog(Path(settings.reports_dir) / "_forwards"),
         upcoming=UpcomingRoles(inbox),
     )
+
+
+def _s3_source(settings: Settings) -> S3RoleSource | None:
+    """The optional S3 bucket for role inputs (read-only). Off unless INBOX_S3_BUCKET is set."""
+    if not settings.inbox_s3_bucket:
+        return None
+    source = S3RoleSource(
+        settings.inbox_s3_bucket,
+        settings.inbox_s3_prefix,
+        region=settings.inbox_s3_region or None,
+        profile=settings.inbox_s3_profile or None,
+        endpoint_url=settings.inbox_s3_endpoint_url or None,
+        max_file_bytes=MAX_FILE_BYTES,
+    )
+    logger.info("Inbox: also reading roles from %s (read-only)", source.label)
+    return source
 
 
 def get_container() -> Container:
