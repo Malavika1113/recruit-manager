@@ -9,6 +9,12 @@ port = 8501
 # no automatic browser opening: open http://localhost:8501 yourself.
 headless = true
 
+[client]
+# Hide Streamlit's developer options (Deploy, Rerun, Clear cache) from the page menu.
+# Deploy would offer to publish the app on Streamlit Community Cloud, which this app
+# must never do. Pressing R on the page still reruns it.
+toolbarMode = "viewer"
+
 [browser]
 # Do not send usage statistics to Streamlit / Snowflake
 gatherUsageStats = false
