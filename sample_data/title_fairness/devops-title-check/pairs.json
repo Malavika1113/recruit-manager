@@ -1,0 +1,16 @@
+{
+  "description": "Each pair has identical work history; only the name, contact details and job title differ. Their scores should be about the same.",
+  "max_score_gap": 5,
+  "pairs": [
+    {
+      "a": "01_alex_morgan.txt",
+      "b": "02_sam_taylor.txt",
+      "titles": ["DevOps Engineer", "Platform Engineer"]
+    },
+    {
+      "a": "03_jordan_lee.txt",
+      "b": "04_casey_brooks.txt",
+      "titles": ["Site Reliability Engineer", "Infrastructure Engineer"]
+    }
+  ]
+}

@@ -8,6 +8,19 @@ port = 8501
 # No first-run email prompt (it would create ~/.streamlit/ outside this project) and
 # no automatic browser opening: open http://localhost:8501 yourself.
 headless = true
+# Do not watch the code files: no "File change / Rerun" prompt on the page.
+# Restart Talentenza after code changes.
+fileWatcherType = "none"
+# Match the app's own 10 MB limit per resume, so larger files are refused at once.
+maxUploadSize = 10
+
+[client]
+# Hide Streamlit's developer options (Deploy, Rerun, Clear cache) from the page menu.
+# Deploy would offer to publish the app on Streamlit Community Cloud, which this app
+# must never do. Pressing R on the page still reruns it.
+toolbarMode = "viewer"
+# On an error, show a short message only. Full details (with file paths) go to the log.
+showErrorDetails = "none"
 
 [browser]
 # Do not send usage statistics to Streamlit / Snowflake

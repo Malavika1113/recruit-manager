@@ -13,7 +13,8 @@ from rich.markdown import Markdown
 from rich.table import Table
 
 app = typer.Typer(
-    help="Talent Agent: evidence-based resume screening with LangGraph + RAG.", no_args_is_help=True
+    help="Talentenza (talent-agent): evidence-based resume screening with LangGraph + RAG.",
+    no_args_is_help=True,
 )
 console = Console(stderr=True)
 
@@ -101,6 +102,48 @@ def evaluate(
         )
         console.print(f"[green]Report written to {output}[/green]")
     Console().print(Markdown(md))
+
+
+@app.command("check-titles")
+def check_titles(
+    report: Path = typer.Argument(..., help="A saved report.json, e.g. reports/<role>/report.json."),
+    pairs: Path = typer.Argument(..., help="The pairs file, e.g. sample_data/title_fairness/.../pairs.json."),
+    max_gap: float | None = typer.Option(
+        None, "--max-gap", help="Allowed score difference (default: from the file)."
+    ),
+) -> None:
+    """Title fairness check: the same work under different job titles should score about the same.
+
+    Reads a report that was already produced; calls no AI. Exit code 1 if any pair fails."""
+    from talent_agent.domain.schemas import EvaluationReport
+    from talent_agent.matching.title_check import TitleCheckConfig, check_title_pairs
+
+    data = EvaluationReport.model_validate_json(report.read_text(encoding="utf-8"))
+    config = TitleCheckConfig.model_validate_json(pairs.read_text(encoding="utf-8"))
+    if max_gap is not None:
+        config.max_score_gap = max_gap
+    results = check_title_pairs(data.comparison.ranking, config)
+
+    table = Table(title=f"Title fairness check (allowed gap: {config.max_score_gap:g} points)")
+    for column in ("Titles", "Scores", "Gap", "Recommendations", "Requirements that differ", "Result"):
+        table.add_column(column)
+    for r in results:
+        titles = " vs ".join(r.pair.titles) or f"{r.pair.a} vs {r.pair.b}"
+        if r.missing:
+            table.add_row(
+                titles, "-", "-", "-", "-", f"[red]FAIL[/red] not in report: {', '.join(r.missing)}"
+            )
+            continue
+        table.add_row(
+            titles,
+            f"{r.score_a:.1f} / {r.score_b:.1f}",
+            f"{r.gap:g}",
+            f"{r.recommendation_a} / {r.recommendation_b}",
+            ", ".join(r.differing_requirements) or "none",
+            "[green]PASS[/green]" if r.passed else "[red]FAIL[/red]",
+        )
+    Console().print(table)
+    raise typer.Exit(0 if all(r.passed for r in results) else 1)
 
 
 @app.command()
