@@ -6,7 +6,7 @@
 ![FastAPI](https://img.shields.io/badge/FastAPI-REST%20API-009688?logo=fastapi&logoColor=white)
 ![Streamlit](https://img.shields.io/badge/Streamlit-UI-FF4B4B?logo=streamlit&logoColor=white)
 ![MCP](https://img.shields.io/badge/MCP-Claude%20%7C%20ChatGPT%20%7C%20Copilot-6E56CF)
-![Tests](https://img.shields.io/badge/tests-175%20passing-success)
+![Tests](https://img.shields.io/badge/tests-184%20passing-success)
 
 **Talentenza** is an evidence-grounded recruitment agent with a web app for recruiters. (The Python package
 is `talent_agent` and the command is `talent-agent`.) You give it a job description and a set of resumes
@@ -141,7 +141,7 @@ flowchart TB
 | Interfaces | FastAPI, Streamlit, Typer CLI, Model Context Protocol (MCP) server, macOS launcher app |
 | Security | PBKDF2-hashed web login, bearer-token API auth, macOS sandbox for the Claude Code process |
 | Documents | fpdf2 for PDF review packs |
-| Quality and delivery | pytest (175 tests, offline), Ruff, Docker, Docker Compose, uv |
+| Quality and delivery | pytest (184 tests, offline), Ruff, Docker, Docker Compose, uv |
 
 ## Architecture
 
@@ -226,6 +226,7 @@ recruit-manager/
 │   │   ├── evidence.py         # quote verification
 │   │   ├── scoring.py          # scoring policy, ranking, matrix
 │   │   ├── duplicates.py       # possible-duplicate flags, interview shortlist
+│   │   ├── title_check.py      # title fairness check (same work, different title)
 │   │   └── pipeline.py         # evidence retrieval, scoring, report assembly (shared)
 │   ├── graph/
 │   │   ├── state.py            # workflow state + reducers
@@ -257,8 +258,9 @@ recruit-manager/
 │       ├── assets/             # logo and icon (SVG)
 │       ├── views/              # the pages: hiring_overview.py, open/closed/upcoming_roles.py, about.py
 │       └── modules/            # overview.py, screening.py (open/closed roles, reports), upcoming.py
-├── tests/                      # offline test suite (fake LLM, in-memory store), 175 tests
-├── sample_data/                # sample job + 4 resumes; inbox/devops-architect: JD + 10 resumes
+├── tests/                      # offline test suite (fake LLM, in-memory store), 184 tests
+├── sample_data/                # sample job + 4 resumes; inbox/devops-architect: JD + 10 resumes;
+│                               #   title_fairness/: resume pairs that differ only in job title
 ├── scripts/
 │   ├── env.sh                  # self-contained local tools + helpers (ta_api, ta_ui, ta_ui_login, ta_test, ...)
 │   ├── launcher.sh             # starts/stops the API and web page (used by the Talentenza app)
@@ -412,6 +414,7 @@ plus C·R local embedding lookups. Matching is batched into one call per candida
 | CLI | `uv run talent-agent evaluate -j JD.md -r resumes/` | — |
 | Semantic search | `uv run talent-agent search "led a Kafka migration"` | — |
 | Parse only (no LLM) | `uv run talent-agent parse resume.pdf` | — |
+| Title fairness check (no LLM) | `uv run talent-agent check-titles <report.json> <pairs.json>` | — |
 | MCP (local) | `uv run talent-agent mcp` | stdio |
 | MCP (remote) | `uv run talent-agent mcp --transport http --port 8765` | http://localhost:8765/mcp |
 
@@ -837,6 +840,9 @@ curl -X POST http://localhost:8000/api/v1/evaluations \
 
    Hybrid retrieval catches exact technology names (`k8s`, `RDS`) that embeddings can miss, as well as paraphrases that keywords miss.
 3. **Assessment.** One structured LLM call per candidate receives every requirement with its retrieved passages. It returns a status, a confidence, up to 3 verbatim quotes, and its reasoning, plus strengths, gaps and risks.
+   The model judges **the work described, not job titles**: the same work under another title counts, and a
+   matching title without matching work is not evidence. When a requirement asks for experience "as a [role]",
+   the job-description step adds equivalent titles to its search keywords. See the [title fairness check](#title-fairness-check).
 4. **Verification.** Each quote is fuzzy-matched against the full resume (rapidfuzz `partial_ratio ≥ 90`). If a `met` has only unverified quotes, it becomes `partial` with confidence ≤ 0.4.
 5. **Scoring** ([`ScoringPolicy`](src/talent_agent/matching/scoring.py)):
    - **Weights:** must-have = 3, nice-to-have = 1.
@@ -855,10 +861,36 @@ curl -X POST http://localhost:8000/api/v1/evaluations \
    person decides. In folder screening, an identical copy of a file counts once.
 7. **Comparison and interview kits.** The LLM explains the ranking without changing it. It then writes a role-level kit, plus tailored kits for the top-N candidates. Tailored kits contain technical, verification and gap-probe questions, plus behavioral and situational ones, each with "strong answer" signals.
 
+### Title fairness check
+
+The same work often has different job titles at different employers ("DevOps Engineer", "Platform Engineer",
+"Site Reliability Engineer"). The check makes sure a candidate isn't scored down for their title:
+
+- [`sample_data/title_fairness/devops-title-check/`](sample_data/title_fairness/devops-title-check) is a role
+  with two **pairs of made-up resumes**. In each pair the work history is identical, and only the name,
+  contact details and job title differ.
+- [`pairs.json`](sample_data/title_fairness/devops-title-check/pairs.json) lists the pairs and the allowed
+  score difference (5 points).
+- `talent-agent check-titles` reads a report that was already produced (no AI calls). A pair passes when its
+  scores are within the allowed difference and the recommendation is the same. It also lists the
+  requirements judged differently, to explain any gap.
+
+To run it in [Claude test mode](#claude-test-mode-macos-personal-testing) (this sends the 4 made-up resumes to Anthropic):
+
+```bash
+cp -R sample_data/title_fairness/devops-title-check cloud_test_inputs/
+# start Talentenza, click Refresh on Open roles, wait until the role is evaluated, then:
+source scripts/env.sh
+uv run talent-agent check-titles reports/_claude/devops-title-check/report.json \
+  sample_data/title_fairness/devops-title-check/pairs.json
+```
+
+The model's judgement can vary a little between runs, so run it again after changing a prompt.
+
 ## Testing
 
 ```bash
-uv run pytest                 # offline: fake LLM, in-memory store, hashing embedder (175 tests)
+uv run pytest                 # offline: fake LLM, in-memory store, hashing embedder (184 tests)
 uv run pytest --cov=talent_agent
 uv run ruff check src tests
 ```
@@ -876,7 +908,8 @@ The Talentenza features are covered too:
 - PDF review packs (contact hiding, the log, the download);
 - close, reopen and the retention reminder; upcoming roles and activation;
 - the web pages, rendered in memory: login and logout, Overview, Open, Closed and Upcoming roles, About;
-- Claude test mode (sandbox, token handling and error handling, without calling Claude) and the page session used by the launcher.
+- Claude test mode (sandbox, token handling and error handling, without calling Claude) and the page session used by the launcher;
+- the title fairness check: the sample pairs really differ only in title, and the pass/fail rules.
 
 The S3 source has no tests yet; see [docs/s3-prerequisites.md](docs/s3-prerequisites.md).
 
