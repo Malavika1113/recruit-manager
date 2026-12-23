@@ -409,7 +409,7 @@ plus C·R local embedding lookups. Matching is batched into one call per candida
 
 | Interface | Command | URL |
 |---|---|---|
-| REST API | `uv run talent-agent api` | http://localhost:8000/docs |
+| REST API | `uv run talent-agent api` | http://localhost:8000 (schema at `/openapi.json`) |
 | Web UI | `uv run talent-agent ui` (start the API first) | http://localhost:8501 |
 | CLI | `uv run talent-agent evaluate -j JD.md -r resumes/` | — |
 | Semantic search | `uv run talent-agent search "led a Kafka migration"` | — |
@@ -796,7 +796,8 @@ Visual Studio, JetBrains IDEs and the Copilot CLI also read MCP configuration. U
 
 ## REST API reference
 
-Interactive docs are at `http://localhost:8000/docs`.
+The API's OpenAPI schema is at `http://localhost:8000/openapi.json`. The interactive `/docs` and `/redoc` pages
+are turned off, because they make the browser load files from the internet (cdn.jsdelivr.net, Google Fonts).
 
 | Method & path | Description |
 |---|---|
@@ -817,7 +818,7 @@ Interactive docs are at `http://localhost:8000/docs`.
 | `GET /api/v1/forwards` · `GET /api/v1/forwards/{id}/pack.pdf` | List review packs; download one |
 | `GET /health` | Liveness |
 
-The web page also uses three internal endpoints, not shown in `/docs`: `GET /api/v1/session`,
+The web page also uses three internal endpoints, not shown in the schema: `GET /api/v1/session`,
 `POST /api/v1/session/heartbeat` and `POST /api/v1/session/stop`. They let the launcher stop everything when
 the page is closed or **Stop Talentenza** is pressed. All `/api/v1` endpoints require `AUTH_TOKEN` when it is set.
 
