@@ -1,0 +1,22 @@
+Jordan Lee
+Site Reliability Engineer
+jordan.lee@example.com | +44 20 7946 0403 | linkedin.com/in/jordan-lee-example
+
+SUMMARY
+Site reliability engineer with 3 years of experience keeping web services available and well monitored.
+
+EXPERIENCE
+Site Reliability Engineer, Fabrikam Media (2023 - Present)
+- Maintain monitoring dashboards in Grafana and alert rules in Prometheus for 25 services.
+- Lead incident reviews and track follow-up actions.
+- Deploy services to a shared Kubernetes cluster using existing Helm charts.
+
+Site Reliability Engineer, Tailspin Travel (2022 - 2023)
+- Automated log cleanup and backups with Bash and Python scripts.
+- Helped migrate two services to AWS EC2.
+
+SKILLS
+Prometheus, Grafana, Kubernetes (Helm), AWS EC2, Python, Bash, Linux
+
+EDUCATION
+BSc Information Technology, University of Bristol (2021)

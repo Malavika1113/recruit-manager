@@ -4,7 +4,7 @@ from __future__ import annotations
 
 # Part of the saved-report fingerprint (services/inbox.py): change it whenever a prompt changes how
 # results come out, so saved reports are evaluated again.
-PROMPT_VERSION = "2"
+PROMPT_VERSION = "3"  # 3: judge the work, not the job title
 
 FAIRNESS_RULES = """\
 Fairness rules (always apply):
@@ -27,6 +27,9 @@ Guidelines:
   Preferred, bonus, plus and nice-to-have are nice_to_have.
 - Number requirements R1, R2, ... in the order they appear.
 - Give useful search keywords, including common synonyms and abbreviations (e.g. "k8s" for Kubernetes).
+- When an item asks for experience in a role or title (e.g. "5 years as a DevOps architect"), describe the
+  work that role involves in the description, and add common equivalent titles to the keywords (e.g.
+  "platform engineer", "site reliability engineer"), because the same work has different titles elsewhere.
 
 {FAIRNESS_RULES}"""
 
@@ -66,6 +69,13 @@ Evidence rules:
 - Every quote MUST be copied verbatim from the evidence passages. Do not paraphrase inside quotes.
 - Prefer quotes from experience and projects over a bare skills list.
 - Return exactly one assessment per requirement id, in the same order.
+
+Job titles:
+- Judge what the candidate did (responsibilities, scope, outcomes), not what their job was called. The
+  same work appears under different titles at different employers.
+- When a requirement asks for experience as a particular role, count time spent doing that role's work
+  under another title, and say in the reasoning that the title differs.
+- A matching title without matching work is not evidence on its own.
 
 {FAIRNESS_RULES}"""
 

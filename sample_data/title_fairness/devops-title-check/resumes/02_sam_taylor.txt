@@ -1,0 +1,24 @@
+Sam Taylor
+Platform Engineer
+sam.taylor@example.com | +44 20 7946 0402 | linkedin.com/in/sam-taylor-example
+
+SUMMARY
+Platform engineer with 7 years of experience running cloud infrastructure and delivery pipelines for product teams.
+
+EXPERIENCE
+Platform Engineer, Northwind Cloud (2021 - Present)
+- Run 12 production Kubernetes clusters on AWS EKS serving 40 product teams.
+- Manage all AWS infrastructure with Terraform modules, reviewed through pull requests.
+- Built GitLab CI/CD pipelines with automated tests, image scanning and staged rollouts.
+- Set up Prometheus and Grafana monitoring with on-call alerting, reducing incident detection time by 60%.
+
+Platform Engineer, Contoso Retail (2018 - 2021)
+- Moved 30 services from virtual machines to Kubernetes.
+- Wrote Python tools to automate environment setup and certificate renewal.
+- Added secret scanning and dependency checks to every pipeline.
+
+SKILLS
+Kubernetes, AWS, Terraform, GitLab CI, Prometheus, Grafana, Python, Linux
+
+EDUCATION
+BSc Computer Science, University of Leeds (2017)

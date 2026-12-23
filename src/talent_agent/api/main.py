@@ -1,7 +1,8 @@
 """FastAPI application.
 
 Run:  uvicorn talent_agent.api.main:app --reload
-Docs: http://localhost:8000/docs   (OpenAPI schema at /openapi.json, usable as ChatGPT GPT Actions)
+The OpenAPI schema is at /openapi.json (usable as ChatGPT GPT Actions). The /docs and /redoc
+pages are turned off: they load files from the internet (cdn.jsdelivr.net, Google Fonts).
 """
 
 from __future__ import annotations
@@ -48,10 +49,13 @@ async def lifespan(_: FastAPI):
 
 _public_url = get_settings().public_api_url
 app = FastAPI(
-    title="Talent Agent API",
+    title="Talentenza API",
     version=__version__,
     description="Evidence-based resume screening, candidate comparison and interview kit generation.",
     lifespan=lifespan,
+    # No /docs or /redoc pages: they would make the browser fetch files from the internet.
+    docs_url=None,
+    redoc_url=None,
     servers=[{"url": _public_url}] if _public_url else None,
 )
 _bearer = HTTPBearer(auto_error=False)
