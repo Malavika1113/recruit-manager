@@ -6,7 +6,7 @@
 ![FastAPI](https://img.shields.io/badge/FastAPI-REST%20API-009688?logo=fastapi&logoColor=white)
 ![Streamlit](https://img.shields.io/badge/Streamlit-UI-FF4B4B?logo=streamlit&logoColor=white)
 ![MCP](https://img.shields.io/badge/MCP-Claude%20%7C%20ChatGPT%20%7C%20Copilot-6E56CF)
-![Tests](https://img.shields.io/badge/tests-230%20passing-success)
+![Tests](https://img.shields.io/badge/tests-231%20passing-success)
 
 **Talentenza** is an evidence-grounded recruitment agent with a web app for recruiters. (The Python package
 is `talent_agent` and the command is `talent-agent`.) You give it a job description and a set of resumes
@@ -142,7 +142,7 @@ flowchart TB
 | Interfaces | FastAPI, Streamlit, Typer CLI, Model Context Protocol (MCP) server, macOS launcher app |
 | Security | PBKDF2-hashed web login, bearer-token API auth, macOS sandbox for the Claude Code process |
 | Documents | fpdf2 for PDF review packs |
-| Quality and delivery | pytest (230 tests, offline), Ruff, Docker, Docker Compose, uv |
+| Quality and delivery | pytest (231 tests, offline), Ruff, Docker, Docker Compose, uv |
 
 ## Architecture
 
@@ -265,7 +265,7 @@ recruit-manager/
 │       ├── assets/             # logo and icon (SVG)
 │       ├── views/              # the pages: hiring_overview.py, open/closed/upcoming_roles.py, about.py
 │       └── modules/            # overview.py, screening.py (open/closed roles, reports), upcoming.py
-├── tests/                      # offline test suite (fake LLM, in-memory store), 230 tests
+├── tests/                      # offline test suite (fake LLM, in-memory store), 231 tests
 ├── sample_data/                # sample job + 4 resumes; inbox/devops-architect: JD + 10 resumes;
 │                               #   title_fairness/: resume pairs that differ only in job title
 │                               #   semantic_check/: resumes that differ only in one line's meaning
@@ -863,9 +863,12 @@ curl -X POST http://localhost:8000/api/v1/evaluations \
    | 5 | Direct match: same kind of work, at the depth and years asked for | 100% | met |
    | 4 | Same kind of work, smaller scope or fewer years | 80% | met |
    | 3 | Same kind of work with a comparable subject | 50% | partial |
-   | 2 | Worked near it, but not the required work | 25% | not_met |
+   | 2 | Worked near it, but not the required work (e.g. taking notes or keeping records for others) | 25% | not_met |
    | 1 | Incidental mention: unrelated activity (e.g. billing), or only listed as a skill | 10% | not_met |
    | 0 | No evidence | 0% | not_met |
+
+   For knowledge requirements (e.g. "knowledge of employment law") a relevant certificate or course counts as
+   level 4; level 5 also needs the knowledge being used.
 
    The model judges **the work described, not job titles**: the same work under another title counts, and a
    matching title without matching work is not evidence. When a requirement asks for experience "as a [role]",
@@ -948,7 +951,7 @@ uv run talent-agent check-semantics reports/_claude/kubernetes-operations/report
 ## Testing
 
 ```bash
-uv run pytest                 # offline: fake LLM, in-memory store, hashing embedder (230 tests)
+uv run pytest                 # offline: fake LLM, in-memory store, hashing embedder (231 tests)
 uv run pytest --cov=talent_agent
 uv run ruff check src tests
 ```

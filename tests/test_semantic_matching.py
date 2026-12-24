@@ -308,6 +308,12 @@ class _Recorder(PromptAnalyst):
         self.seen = (schema, system, user)
 
 
+def test_every_prompt_asks_for_neutral_pronouns():
+    systems = [getattr(prompts, name) for name in dir(prompts) if name.endswith("_SYSTEM")]
+    assert len(systems) >= 6
+    assert all('never "he" or "she"' in s for s in systems)
+
+
 def test_prompts_carry_the_kind_of_experience():
     recorder = _Recorder()
     recorder.assess(JOB, CandidateProfile(full_name="K", summary=""), {})
