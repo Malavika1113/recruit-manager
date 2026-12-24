@@ -1,12 +1,20 @@
 """Evidence levels 0-5: how well a resume shows the *kind* of experience a requirement asks for.
 
-The LLM picks the level; everything here is fixed code. ``met / partial / not_met`` follow from the level,
-so the matrix, the review pack and reports saved before levels existed keep working.
+The LLM answers three questions (same subject? same kind of work? full depth and years?); the level follows
+from the answers in fixed code, so equal answers can never give different levels. ``met / partial / not_met``
+follow from the level, so the matrix, the review pack and reports saved before levels existed keep working.
 """
 
 from __future__ import annotations
 
-from talent_agent.domain.schemas import ExperienceType, MatchStatus, Requirement, RequirementAssessment
+from talent_agent.domain.schemas import (
+    ActivityMatch,
+    ExperienceType,
+    MatchStatus,
+    Requirement,
+    RequirementAssessment,
+    SubjectMatch,
+)
 
 MAX_LEVEL = 5
 MET_LEVEL = 4  # from this level a requirement counts as met, and its quotes get the support check
@@ -31,6 +39,28 @@ EXPERIENCE_TEXT = {
 }
 # For answers that carry only a status (older clients): the same credit as before levels existed.
 _LEVEL_FOR_STATUS = {MatchStatus.met: 5, MatchStatus.partial: 3, MatchStatus.not_met: 0}
+
+
+def level_from_answers(a: RequirementAssessment) -> int | None:
+    """The level that follows from the three answers, or None if they were not given."""
+    if a.subject_match is None or a.activity_match is None:
+        return None
+    same_subject = a.subject_match == SubjectMatch.same
+    if a.subject_match == SubjectMatch.none or a.activity_match == ActivityMatch.none:
+        return 0
+    if a.activity_match == ActivityMatch.same_kind:
+        if not same_subject:
+            return 3
+        return 5 if a.full_depth else 4
+    if a.activity_match == ActivityMatch.near:
+        return 2 if same_subject else 1
+    return 1 if same_subject else 0  # only mentioned
+
+
+def judged(a: RequirementAssessment) -> RequirementAssessment:
+    """First step for a fresh LLM answer: the three answers decide, not a level it may have added."""
+    level = level_from_answers(a)
+    return with_level(a if level is None else a.model_copy(update={"level": level}))
 
 
 def status_for_level(level: int) -> MatchStatus:

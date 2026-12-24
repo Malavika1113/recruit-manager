@@ -13,6 +13,7 @@ from talent_agent.cli import app
 from talent_agent.config import Settings
 from talent_agent.domain.levels import LEVEL_TEXT, level_label, with_level
 from talent_agent.domain.schemas import (
+    ActivityMatch,
     CandidateAssessment,
     CandidateProfile,
     CandidateRecord,
@@ -29,6 +30,7 @@ from talent_agent.domain.schemas import (
     RequirementAssessment,
     RequirementAssessmentBatch,
     RequirementCategory,
+    SubjectMatch,
     SupportCheckBatch,
 )
 from talent_agent.graph import ResumeInput, WorkflowConfig
@@ -101,6 +103,42 @@ def test_each_level_earns_its_agreed_credit(level, score, status):
     assert result.score == score
     assert result.must_have_coverage == score / 100
     assert result.assessments[0].status == status
+
+
+@pytest.mark.parametrize(
+    ("subject", "activity", "full", "level"),
+    [
+        ("same", "same_kind", True, 5),
+        ("same", "same_kind", False, 4),  # small, assisted or fewer years: still the same work
+        ("comparable", "same_kind", True, 3),
+        ("comparable", "same_kind", False, 3),
+        ("same", "near", True, 2),
+        ("comparable", "near", False, 1),
+        ("same", "mention_only", True, 1),
+        ("comparable", "mention_only", False, 0),
+        ("none", "same_kind", True, 0),
+        ("same", "none", True, 0),
+    ],
+)
+def test_code_sets_the_level_from_the_three_answers(subject, activity, full, level):
+    answers = {
+        "subject_match": SubjectMatch(subject),
+        "activity_match": ActivityMatch(activity),
+        "full_depth": full,
+    }
+    # A level the AI adds by itself is ignored
+    [a] = _verified(_ra(5 if level != 5 else 0, quotes=[OPERATED], **answers))
+    assert a.level == level
+
+
+def test_a_lowered_level_is_not_raised_again_when_scoring():
+    answers = {
+        "subject_match": SubjectMatch.same,
+        "activity_match": ActivityMatch.same_kind,
+        "full_depth": True,
+    }
+    [a] = apply_support(JOB, _verified(_ra(quotes=[BILLING], **answers)), [_check("R1-Q1", False)])
+    assert _score(a).score == 25
 
 
 def test_status_without_level_scores_as_before():
@@ -275,7 +313,7 @@ def test_prompts_carry_the_kind_of_experience():
     recorder.assess(JOB, CandidateProfile(full_name="K", summary=""), {})
     schema, system, user = recorder.seen
     assert "Compare meaning, not words" in system
-    assert all(f"- {level}: " in system for level in LEVEL_TEXT)
+    assert all(f"- {a.value}: " in system for a in [*SubjectMatch, *ActivityMatch])
     assert "Experience asked for: operational, subject: Kubernetes" in user
     assert "Does not count, for example: reported cluster costs" in user
 
@@ -288,7 +326,10 @@ def test_prompts_carry_the_kind_of_experience():
 
 def test_ai_must_answer_the_new_fields_but_old_data_still_loads():
     schema = RequirementAssessmentBatch.model_json_schema()["$defs"]["RequirementAssessment"]
-    assert {"level", "involvement", "status"} <= set(schema["required"])
+    assert {"involvement", "subject_match", "activity_match", "full_depth", "status"} <= set(
+        schema["required"]
+    )
+    assert "level" not in schema["required"]  # set by the system
     schema = JobRequirements.model_json_schema()["$defs"]["Requirement"]
     assert {"experience_type", "subject", "accepted_activities"} <= set(schema["required"])
 
@@ -304,7 +345,7 @@ def test_report_saved_before_levels_still_loads_and_renders(store):
             del r[key]
     for c in old["comparison"]["ranking"]:
         for a in c["assessments"]:
-            for key in ("level", "involvement", "flag"):
+            for key in ("level", "involvement", "flag", "subject_match", "activity_match", "full_depth"):
                 del a[key]
             for e in a["evidence"]:
                 del e["supports"], e["support_note"]

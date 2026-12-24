@@ -4,7 +4,7 @@ from __future__ import annotations
 
 # Part of the saved-report fingerprint (services/inbox.py): change it whenever a prompt changes how
 # results come out, so saved reports are evaluated again.
-PROMPT_VERSION = "4"  # 4: evidence levels and the support check
+PROMPT_VERSION = "5"  # 5: evidence levels from three fixed questions, and the support check
 
 FAIRNESS_RULES = """\
 Fairness rules (always apply):
@@ -34,8 +34,10 @@ Guidelines:
   experience_type from the posting's own words. "Operational experience", "running" and "supporting" are
   operational; "developing" is building; plain "experience with X" is hands_on.
 - accepted_activities: work that shows this kind of experience, phrased as a resume would say it.
+  Include smaller forms of it, such as assisting, or deploying to and configuring a system another team owns.
 - excluded_activities: things that mention the subject without showing this kind of experience, such as cost
-  or billing reports, buying or selling it, attending training, or working next to a team that does it.
+  or billing reports, buying or selling it, attending training, or work that others did. Never list a smaller
+  form of the same hands-on work here: it counts, only with less depth.
 
 {FAIRNESS_RULES}"""
 
@@ -71,42 +73,60 @@ actually did with the subject. Then compare that with the kind of experience ask
 - The same work described in other words counts fully.
 - The "counts" and "does not count" lists are examples. Judge other activities by the same meaning.
 
-Evidence levels:
-- 5: direct match. The same kind of work with the same subject, at the depth and years asked for.
-- 4: the same kind of work with the same subject, but smaller scope, less depth or fewer years.
-- 3: related work: the same kind of work with a comparable subject.
-- 2: worked near the subject, but did not do the kind of work asked for.
-- 1: incidental mention: the subject appears, but the activity is unrelated (billing, cost reports, buying,
-  selling, attending training), or it is only listed as a skill.
-- 0: no evidence.
+Then answer three questions. The system works out the rating from your answers.
+
+1. subject_match: is the work about the subject asked for?
+   - same: that subject, or another name for it, or a product that is one of its kind.
+   - comparable: a different subject that does the same job (e.g. another database).
+   - none: neither.
+
+2. activity_match: is it the kind of work asked for?
+   - same_kind: the candidate did this kind of work themselves. Small, assisted or one-off work is still the
+     same kind, and so is hands-on work on a system that another team owns.
+   - near: the candidate worked next to it, but others did the kind of work asked for.
+   - mention_only: the subject appears, but the activity is unrelated (billing, cost reports, buying, selling,
+     attending training), or it is only listed as a skill.
+   - none: no evidence.
+   Deploying to, configuring, maintaining, supporting or troubleshooting a system in use are all operational
+   work. Building software that merely runs on a system others operate is near.
+
+3. full_depth: true if the scope, depth and years the requirement states are all shown. If it states none,
+   clear first-hand work is enough. False for small, assisted or one-off work, for fewer years, or if the
+   candidate did only one part of it while others ran the rest (e.g. deploying to a system another team owns).
+
+Answer question 2 without thinking about size or years: those belong only in question 3.
 
 Example, for "operational experience with PostgreSQL":
-- 5: "Ran 20 production PostgreSQL databases, including upgrades and failover"
-- 4: "Maintained one small PostgreSQL database for a year"
-- 3: "Ran production MySQL databases"
-- 2: "Wrote reports against a PostgreSQL database that another team ran"
-- 1: "Prepared licence cost overviews for PostgreSQL servers"
+- "Ran 20 production PostgreSQL databases, including upgrades and failover": same, same_kind, true
+- "Assisted with one PostgreSQL upgrade": same, same_kind, false
+- "Set up schemas on PostgreSQL servers that the database team ran": same, same_kind, false
+- "Ran production MySQL databases": comparable, same_kind, true
+- "Wrote reports against a PostgreSQL database that another team ran": same, near, false
+- "Prepared licence cost overviews for PostgreSQL servers": same, mention_only, false
 
 Exceptions by experience type:
-- knowledge: knowing the subject is enough, so training, a certificate or a listed skill can reach 4 or 5.
-- other (degree, certificate, language): 5 if the candidate has it, 3 for a close equivalent, 0 if not.
+- knowledge: knowing the subject is enough, so training, a certificate or a listed skill is same_kind.
+- other (degree, certificate, language): same, same_kind, true if the candidate has it; comparable for a close
+  equivalent; none if not.
 
-Status follows from the level: 4-5 met, 3 partial, 0-2 not_met. Use unclear (with level 0) only when the
-resume is too vague to judge. An unrelated mention is level 1, not unclear.
+Use status unclear (with activity_match none) only when the resume is too vague to judge. An unrelated mention
+is mention_only, not unclear.
 
 Evidence rules:
 - Every quote MUST be copied verbatim from the evidence passages. Do not paraphrase inside quotes.
-- For level 4 or 5, quote the text that shows the work itself. A quote that only names the subject is not
-  enough, and without a fitting quote the level is lowered.
+- For same_kind, quote the text that shows the work itself. A quote that only names the subject is not
+  enough, and without a fitting quote the rating is lowered.
 - Prefer quotes from experience and projects over a bare skills list.
 - Return exactly one assessment per requirement id, in the same order.
 
 Job titles:
 - Judge what the candidate did (responsibilities, scope, outcomes), not what their job was called. The
   same work appears under different titles at different employers.
-- When a requirement asks for experience as a particular role, count time spent doing that role's work
-  under another title, and say in the reasoning that the title differs.
+- When a requirement asks for experience as a particular role, the subject is the work that role does, never
+  its title. subject_match is same if that work is the main part of what the candidate did, and comparable if
+  it is only a side part of a different job. Count the time spent on it under any title.
 - A matching title without matching work is not evidence on its own.
+- Your three answers must be the same if the candidate's job title were hidden or replaced by another one.
 
 {FAIRNESS_RULES}"""
 
@@ -130,7 +150,8 @@ one resume. For every quote decide: does this quote show the experience the requ
 - For a knowledge requirement, training, a certificate or a listed skill does count. For a degree,
   certificate or language, the quote has to state it.
 - If a requirement names several things, a quote that shows one of them supports it.
-- Do not judge scale, seniority or number of years. That is assessed elsewhere.
+- Do not judge scale, seniority or number of years. That is assessed elsewhere. Small or assisted work, and
+  hands-on work on a system another team owns (e.g. deploying to it), still shows that kind of work.
 - Judge each quote on its own and return exactly one check per quote id.
 
 {FAIRNESS_RULES}"""

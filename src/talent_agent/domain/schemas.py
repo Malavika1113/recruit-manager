@@ -29,6 +29,8 @@ __all__ = [
     "ParsedResume",
     "CandidateRecord",
     "MatchStatus",
+    "SubjectMatch",
+    "ActivityMatch",
     "EvidenceQuote",
     "RequirementAssessment",
     "RequirementAssessmentBatch",
@@ -227,6 +229,19 @@ class MatchStatus(str, Enum):
     unclear = "unclear"
 
 
+class SubjectMatch(str, Enum):
+    same = "same"
+    comparable = "comparable"
+    none = "none"
+
+
+class ActivityMatch(str, Enum):
+    same_kind = "same_kind"
+    near = "near"
+    mention_only = "mention_only"
+    none = "none"
+
+
 class EvidenceQuote(BaseModel):
     quote: str = Field(description="Verbatim excerpt copied from the provided resume evidence.")
     section: str | None = None
@@ -241,24 +256,41 @@ class EvidenceQuote(BaseModel):
 
 
 class RequirementAssessment(BaseModel):
-    model_config = ConfigDict(json_schema_extra=_must_answer("involvement", "level"))
+    model_config = ConfigDict(
+        json_schema_extra=_must_answer("involvement", "subject_match", "activity_match", "full_depth")
+    )
 
     requirement_id: str
     involvement: str = Field(
         default="",
         description="What the candidate actually did with the subject, in 2-8 words, e.g. 'reported costs only'.",
     )
+    subject_match: SubjectMatch | None = Field(
+        default=None, description="Question 1: is the work about the subject asked for?"
+    )
+    activity_match: ActivityMatch | None = Field(
+        default=None, description="Question 2: is it the kind of work asked for?"
+    )
+    full_depth: bool | None = Field(
+        default=None, description="Question 3: are the scope, depth and years asked for all shown?"
+    )
     level: int | None = Field(
-        default=None, ge=0, le=5, description="Evidence level 0-5 as defined in the instructions."
+        default=None,
+        ge=0,
+        le=5,
+        description="Set by the system from the three answers. Leave it null.",
     )
     status: MatchStatus = Field(
-        description="Follows from the level: 4-5 met, 3 partial, 0-2 not_met. unclear: too vague to judge."
+        description=(
+            "unclear only if the resume is too vague to judge. Otherwise your overall view; "
+            "the system replaces it using the three answers."
+        )
     )
     confidence: float = Field(ge=0, le=1, description="0-1 confidence in the status.")
     evidence: list[EvidenceQuote] = Field(
         default_factory=list, description="0-3 verbatim quotes. Empty when nothing supports the requirement."
     )
-    reasoning: str = Field(description="One or two sentences justifying the level.")
+    reasoning: str = Field(description="One or two sentences justifying the three answers.")
     flag: str = Field(default="", description="Set by the system: why the level was lowered, if it was.")
 
 

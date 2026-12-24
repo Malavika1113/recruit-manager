@@ -11,7 +11,7 @@ import re
 
 from rapidfuzz import fuzz
 
-from talent_agent.domain.levels import PARTIAL_LEVEL, lowered, with_level
+from talent_agent.domain.levels import PARTIAL_LEVEL, judged, lowered
 from talent_agent.domain.schemas import MatchStatus, RequirementAssessment
 
 MATCH_THRESHOLD = 90
@@ -37,7 +37,7 @@ def verify_evidence(
     text_norm = _norm(resume_text)
     total = verified = 0
     out: list[RequirementAssessment] = []
-    for a in map(with_level, assessments):
+    for a in map(judged, assessments):
         evidence = []
         for ev in a.evidence:
             ok = quote_in_text(ev.quote, text_norm)
