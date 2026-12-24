@@ -14,6 +14,7 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage, SystemMessage
 from pydantic import BaseModel
 
+from talent_agent.domain.levels import EXPERIENCE_TEXT, level_label
 from talent_agent.domain.schemas import (
     CandidateAssessment,
     CandidateProfile,
@@ -22,10 +23,13 @@ from talent_agent.domain.schemas import (
     InterviewQuestionSet,
     JobRequirements,
     ParsedResume,
+    Requirement,
     RequirementAssessmentBatch,
     SearchHit,
+    SupportCheckBatch,
 )
 from talent_agent.llm import prompts
+from talent_agent.matching.support import SupportItem
 
 logger = logging.getLogger(__name__)
 T = TypeVar("T", bound=BaseModel)
@@ -45,6 +49,8 @@ class Analyst(Protocol):
         evidence: dict[str, list[SearchHit]],
     ) -> RequirementAssessmentBatch: ...
 
+    def check_support(self, job: JobRequirements, items: list[SupportItem]) -> SupportCheckBatch: ...
+
     def compare(self, job: JobRequirements, ranking: list[CandidateAssessment]) -> ComparisonNarrative: ...
 
     def candidate_questions(
@@ -60,6 +66,19 @@ def requirements_block(job: JobRequirements) -> str:
         f"{f', min {r.min_years}y' if r.min_years else ''}]: {r.description}"
         for r in job.requirements
     )
+
+
+def experience_block(req: Requirement) -> str:
+    """What the job analysis says about the kind of experience asked for (empty for older analyses)."""
+    if req.experience_type is None:
+        return ""
+    subject = f", subject: {req.subject}" if req.subject else ""
+    lines = [f"Experience asked for: {EXPERIENCE_TEXT[req.experience_type]}{subject}"]
+    if req.accepted_activities:
+        lines.append(f"Counts, for example: {'; '.join(req.accepted_activities)}")
+    if req.excluded_activities:
+        lines.append(f"Does not count, for example: {'; '.join(req.excluded_activities)}")
+    return "\n".join(lines) + "\n"
 
 
 class LLMUnavailableError(RuntimeError):
@@ -118,6 +137,7 @@ class PromptAnalyst:
             blocks.append(
                 f"### {req.id} ({req.importance.value}, {req.category.value}"
                 f"{f', min {req.min_years} years' if req.min_years else ''}): {req.description}\n"
+                f"{experience_block(req)}"
                 f"Evidence passages:\n{passages}"
             )
         profile_json = profile.model_dump_json(
@@ -135,6 +155,25 @@ class PromptAnalyst:
             prompts.ASSESSMENT_SYSTEM,
             prompts.ASSESSMENT_USER.format(
                 job_title=job.title, profile_json=profile_json, requirements_block="\n\n".join(blocks)
+            ),
+        )
+
+    def check_support(self, job: JobRequirements, items: list[SupportItem]) -> SupportCheckBatch:
+        blocks: dict[str, list[str]] = {}
+        for i in items:
+            lines = blocks.setdefault(
+                i.requirement.id,
+                [
+                    f"### {i.requirement.id}: {i.requirement.description}\n{experience_block(i.requirement)}Quotes:"
+                ],
+            )
+            section = f" [{i.section}]" if i.section else ""
+            lines.append(f"  {i.quote_id}{section}: {i.quote}")
+        return self._structured(
+            SupportCheckBatch,
+            prompts.SUPPORT_SYSTEM,
+            prompts.SUPPORT_USER.format(
+                job_title=job.title, quotes_block="\n\n".join("\n".join(b) for b in blocks.values())
             ),
         )
 
@@ -163,7 +202,9 @@ class PromptAnalyst:
         self, job: JobRequirements, assessment: CandidateAssessment, n: int
     ) -> list[InterviewQuestion]:
         status_block = "\n".join(
-            f"- {a.requirement_id}: {a.status.value} ({a.reasoning})" for a in assessment.assessments
+            f"- {a.requirement_id}: {a.status.value}"
+            f"{f', level {level_label(a.level)}' if a.level is not None else ''} ({a.flag or a.reasoning})"
+            for a in assessment.assessments
         )
         result = self._structured(
             InterviewQuestionSet,

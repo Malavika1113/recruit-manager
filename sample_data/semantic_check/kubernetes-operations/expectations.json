@@ -1,0 +1,33 @@
+{
+  "description": "The resumes are identical except for name, contact details and the Kubernetes line. Levels must fall in this order, and the billing line must stay at level 1 or lower.",
+  "requirement_contains": "kubernetes",
+  "steps": [
+    {
+      "file": "01_nina_hart.txt",
+      "label": "Operated 10 production Kubernetes clusters, including upgrades, scaling and on-call troubleshooting.",
+      "expected_level": 5
+    },
+    {
+      "file": "02_omar_blake.txt",
+      "label": "Deployed 15 services to Kubernetes clusters run by the platform team.",
+      "expected_level": 4
+    },
+    {
+      "file": "03_lena_frost.txt",
+      "label": "Developed Python web applications that another team ran on Kubernetes.",
+      "expected_level": 2
+    },
+    {
+      "file": "04_theo_marsh.txt",
+      "label": "Calculated the monthly billing for Azure Kubernetes Service clusters.",
+      "expected_level": 1,
+      "max_level": 1,
+      "than_next": "same_or_higher"
+    },
+    {
+      "file": "05_ivy_stone.txt",
+      "label": "(no mention of Kubernetes)",
+      "expected_level": 0
+    }
+  ]
+}

@@ -14,11 +14,12 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from enum import Enum
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 __all__ = [
     "Importance",
     "RequirementCategory",
+    "ExperienceType",
     "Requirement",
     "JobRequirements",
     "Experience",
@@ -28,9 +29,13 @@ __all__ = [
     "ParsedResume",
     "CandidateRecord",
     "MatchStatus",
+    "SubjectMatch",
+    "ActivityMatch",
     "EvidenceQuote",
     "RequirementAssessment",
     "RequirementAssessmentBatch",
+    "QuoteCheck",
+    "SupportCheckBatch",
     "Recommendation",
     "CandidateAssessment",
     "ComparisonNarrative",
@@ -47,6 +52,15 @@ __all__ = [
 
 def utcnow() -> datetime:
     return datetime.now(UTC)
+
+
+def _must_answer(*names: str):
+    """Ask the LLM for these fields although they are optional here, so older reports still load."""
+
+    def extra(schema: dict) -> None:
+        schema["required"] = [*schema.get("required", []), *names]
+
+    return extra
 
 
 # --------------------------------------------------------------------------- job
@@ -67,7 +81,23 @@ class RequirementCategory(str, Enum):
     other = "other"
 
 
+class ExperienceType(str, Enum):
+    hands_on = "hands_on"
+    operational = "operational"
+    building = "building"
+    design = "design"
+    leadership = "leadership"
+    knowledge = "knowledge"
+    other = "other"
+
+
 class Requirement(BaseModel):
+    model_config = ConfigDict(
+        json_schema_extra=_must_answer(
+            "subject", "experience_type", "accepted_activities", "excluded_activities"
+        )
+    )
+
     id: str = Field(description="Short stable identifier, e.g. 'R1', 'R2' ... in order of appearance.")
     description: str = Field(
         description=(
@@ -85,6 +115,27 @@ class Requirement(BaseModel):
     keywords: list[str] = Field(
         default_factory=list,
         description="3-8 search keywords/synonyms used to find evidence in resumes.",
+    )
+    subject: str = Field(default="", description="What the experience is with, e.g. 'PostgreSQL'.")
+    experience_type: ExperienceType | None = Field(
+        default=None,
+        description=(
+            "The kind of experience asked for: operational (run, maintain, support), building (develop, "
+            "implement), design (architecture), leadership (lead people or programmes), knowledge (knowing "
+            "is enough), hands_on (any practical work; use it when the posting just says 'experience with'), "
+            "other (degree, certificate, language and similar)."
+        ),
+    )
+    accepted_activities: list[str] = Field(
+        default_factory=list,
+        description="4-8 short examples of work that shows this experience, e.g. 'upgraded PostgreSQL servers'.",
+    )
+    excluded_activities: list[str] = Field(
+        default_factory=list,
+        description=(
+            "2-5 short examples that mention the subject but do not show this experience, "
+            "e.g. 'reported PostgreSQL licence costs'."
+        ),
     )
 
 
@@ -178,22 +229,69 @@ class MatchStatus(str, Enum):
     unclear = "unclear"
 
 
+class SubjectMatch(str, Enum):
+    same = "same"
+    comparable = "comparable"
+    none = "none"
+
+
+class ActivityMatch(str, Enum):
+    same_kind = "same_kind"
+    near = "near"
+    mention_only = "mention_only"
+    none = "none"
+
+
 class EvidenceQuote(BaseModel):
     quote: str = Field(description="Verbatim excerpt copied from the provided resume evidence.")
     section: str | None = None
     verified: bool = Field(
         default=False, description="Set by the system: True if the quote was found in the resume text."
     )
+    supports: bool | None = Field(
+        default=None,
+        description="Set by the system: does the quote show the required experience? null = not checked.",
+    )
+    support_note: str = Field(default="", description="Set by the system: why it does or does not.")
 
 
 class RequirementAssessment(BaseModel):
+    model_config = ConfigDict(
+        json_schema_extra=_must_answer("involvement", "subject_match", "activity_match", "full_depth")
+    )
+
     requirement_id: str
-    status: MatchStatus
+    involvement: str = Field(
+        default="",
+        description="What the candidate actually did with the subject, in 2-8 words, e.g. 'reported costs only'.",
+    )
+    subject_match: SubjectMatch | None = Field(
+        default=None, description="Question 1: is the work about the subject asked for?"
+    )
+    activity_match: ActivityMatch | None = Field(
+        default=None, description="Question 2: is it the kind of work asked for?"
+    )
+    full_depth: bool | None = Field(
+        default=None, description="Question 3: are the scope, depth and years asked for all shown?"
+    )
+    level: int | None = Field(
+        default=None,
+        ge=0,
+        le=5,
+        description="Set by the system from the three answers. Leave it null.",
+    )
+    status: MatchStatus = Field(
+        description=(
+            "unclear only if the resume is too vague to judge. Otherwise your overall view; "
+            "the system replaces it using the three answers."
+        )
+    )
     confidence: float = Field(ge=0, le=1, description="0-1 confidence in the status.")
     evidence: list[EvidenceQuote] = Field(
         default_factory=list, description="0-3 verbatim quotes. Empty when nothing supports the requirement."
     )
-    reasoning: str = Field(description="One or two sentences justifying the status.")
+    reasoning: str = Field(description="One or two sentences justifying the three answers.")
+    flag: str = Field(default="", description="Set by the system: why the level was lowered, if it was.")
 
 
 class RequirementAssessmentBatch(BaseModel):
@@ -204,6 +302,16 @@ class RequirementAssessmentBatch(BaseModel):
         default_factory=list,
         description="Things to verify: vague claims, job hopping, unexplained gaps, unverifiable metrics.",
     )
+
+
+class QuoteCheck(BaseModel):
+    quote_id: str = Field(description="The id given with the quote, e.g. 'R2-Q1'.")
+    reason: str = Field(description="One short sentence: what the quote shows, compared with what is asked.")
+    supports: bool = Field(description="True only if the quote itself shows the experience asked for.")
+
+
+class SupportCheckBatch(BaseModel):
+    checks: list[QuoteCheck]
 
 
 class Recommendation(str, Enum):
@@ -229,7 +337,9 @@ class CandidateAssessment(BaseModel):
     email: str | None = None
     phone: str | None = None
     score: float = Field(description="0-100 weighted requirement coverage.")
-    must_have_coverage: float = Field(description="0-1 share of must-have requirements met (partial = 0.5).")
+    must_have_coverage: float = Field(
+        description="0-1 share of must-have requirements covered, by evidence level."
+    )
     recommendation: Recommendation
     rank: int | None = None
     years_experience: float | None = None

@@ -1,8 +1,8 @@
 """Grounding check: is each quote the LLM cited actually in the resume?
 
-Unverified quotes are kept (flagged ``verified=False``) but a ``met`` status that rests only on
-unverified quotes is downgraded to ``partial`` with lower confidence. This is the main guard against
-hallucinated evidence.
+Unverified quotes are kept (flagged ``verified=False``) but a ``met`` status (level 4-5) that rests only on
+unverified quotes is downgraded to ``partial`` (level 3) with lower confidence. This is the main guard
+against hallucinated evidence. Whether a real quote *supports* the requirement is checked in ``support.py``.
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ import re
 
 from rapidfuzz import fuzz
 
+from talent_agent.domain.levels import PARTIAL_LEVEL, judged, lowered
 from talent_agent.domain.schemas import MatchStatus, RequirementAssessment
 
 MATCH_THRESHOLD = 90
@@ -36,21 +37,19 @@ def verify_evidence(
     text_norm = _norm(resume_text)
     total = verified = 0
     out: list[RequirementAssessment] = []
-    for a in assessments:
+    for a in map(judged, assessments):
         evidence = []
         for ev in a.evidence:
             ok = quote_in_text(ev.quote, text_norm)
             total += 1
             verified += ok
-            evidence.append(ev.model_copy(update={"verified": ok}))
-        update: dict = {"evidence": evidence}
+            # Fields set by the system never come from the model's own answer
+            evidence.append(ev.model_copy(update={"verified": ok, "supports": None, "support_note": ""}))
+        a = a.model_copy(update={"evidence": evidence, "flag": ""})
         if a.status == MatchStatus.met and evidence and not any(e.verified for e in evidence):
-            update |= {
-                "status": MatchStatus.partial,
-                "confidence": min(a.confidence, 0.4),
-                "reasoning": a.reasoning + " [Downgraded: cited evidence not found verbatim in resume.]",
-            }
+            note = " [Downgraded: cited evidence not found verbatim in resume.]"
+            a = lowered(a, PARTIAL_LEVEL, reasoning=a.reasoning + note)
         elif a.status == MatchStatus.met and not evidence:
-            update |= {"confidence": min(a.confidence, 0.5)}
-        out.append(a.model_copy(update=update))
+            a = a.model_copy(update={"confidence": min(a.confidence, 0.5)})
+        out.append(a)
     return out, (verified / total if total else 0.0)

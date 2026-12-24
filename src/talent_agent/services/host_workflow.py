@@ -184,6 +184,10 @@ class HostWorkflow:
                     "importance": r.importance.value,
                     "category": r.category.value,
                     "min_years": r.min_years,
+                    "experience_type": r.experience_type.value if r.experience_type else None,
+                    "subject": r.subject,
+                    "accepted_activities": r.accepted_activities,
+                    "excluded_activities": r.excluded_activities,
                     "retrieved_evidence": [
                         {"section": h.section, "passage": h.content[:MAX_PASSAGE_CHARS]}
                         for h in evidence[r.id]
@@ -280,6 +284,7 @@ class HostWorkflow:
                     "gaps": a.gaps,
                     "risks": a.risks,
                     "requirement_status": {x.requirement_id: x.status.value for x in a.assessments},
+                    "requirement_level": {x.requirement_id: x.level for x in a.assessments},
                 }
                 for a in comparison.ranking
             ],

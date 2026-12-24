@@ -19,11 +19,13 @@ from talent_agent.domain.schemas import (
     MatchStatus,
     ParsedResume,
     QuestionCategory,
+    QuoteCheck,
     Requirement,
     RequirementAssessment,
     RequirementAssessmentBatch,
     RequirementCategory,
     SearchHit,
+    SupportCheckBatch,
 )
 from talent_agent.llm.embeddings import HashEmbedder
 from talent_agent.storage.memory import InMemoryStore
@@ -101,6 +103,17 @@ class FakeAnalyst:
         met = [a.requirement_id for a in out if a.status == MatchStatus.met]
         return RequirementAssessmentBatch(
             assessments=out, strengths=[f"Meets {', '.join(met)}"], gaps=[], risks=[]
+        )
+
+    def check_support(self, job, items) -> SupportCheckBatch:
+        self.calls.append("check_support")
+        return SupportCheckBatch(
+            checks=[
+                QuoteCheck(
+                    quote_id=i.quote_id, supports="billing" not in i.quote.lower(), reason="fake verdict"
+                )
+                for i in items
+            ]
         )
 
     def compare(self, job, ranking: list[CandidateAssessment]) -> ComparisonNarrative:

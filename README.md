@@ -6,17 +6,18 @@
 ![FastAPI](https://img.shields.io/badge/FastAPI-REST%20API-009688?logo=fastapi&logoColor=white)
 ![Streamlit](https://img.shields.io/badge/Streamlit-UI-FF4B4B?logo=streamlit&logoColor=white)
 ![MCP](https://img.shields.io/badge/MCP-Claude%20%7C%20ChatGPT%20%7C%20Copilot-6E56CF)
-![Tests](https://img.shields.io/badge/tests-184%20passing-success)
+![Tests](https://img.shields.io/badge/tests-231%20passing-success)
 
 **Talentenza** is an evidence-grounded recruitment agent with a web app for recruiters. (The Python package
 is `talent_agent` and the command is `talent-agent`.) You give it a job description and a set of resumes
 (PDF, DOCX, TXT, MD). It then:
 
-1. **Reads the job description** and turns it into atomic, verifiable requirements (must-have vs nice-to-have).
+1. **Reads the job description** and turns it into atomic, verifiable requirements (must-have vs nice-to-have),
+   including the *kind* of experience each one asks for (operational, building, design, leadership ...).
 2. **Parses each resume**: text extraction, section detection, contact extraction, section-aware chunking.
 3. **Extracts a structured profile** for each candidate: skills, experience, education and certifications.
 4. **Indexes resumes for semantic search**: PostgreSQL + pgvector, using hybrid vector and full-text retrieval.
-5. **Matches evidence against each requirement**, citing verbatim quotes. The system then **checks that each quote really appears in the resume**.
+5. **Matches evidence against each requirement**, citing verbatim quotes. The system then **checks that each quote really appears in the resume**, and a separate check asks whether it **supports the requirement**: reporting the costs of a system is not experience in operating it.
 6. **Scores and ranks candidates** with deterministic, auditable rules, and builds a requirement-by-candidate matrix.
 7. **Writes a comparison** for the hiring manager.
 8. **Generates interview kits**: role-level questions, plus questions tailored to each shortlisted candidate that probe gaps and verify claims.
@@ -141,7 +142,7 @@ flowchart TB
 | Interfaces | FastAPI, Streamlit, Typer CLI, Model Context Protocol (MCP) server, macOS launcher app |
 | Security | PBKDF2-hashed web login, bearer-token API auth, macOS sandbox for the Claude Code process |
 | Documents | fpdf2 for PDF review packs |
-| Quality and delivery | pytest (184 tests, offline), Ruff, Docker, Docker Compose, uv |
+| Quality and delivery | pytest (231 tests, offline), Ruff, Docker, Docker Compose, uv |
 
 ## Architecture
 
@@ -169,11 +170,14 @@ If one resume fails to parse, the failure is recorded in the report and the othe
 flowchart LR
     REQ["Requirement<br/>+ keywords"] --> HS["Hybrid search<br/>pgvector + full-text, RRF"]
     HS --> EV["Top passages from<br/>this candidate's resume"]
-    EV --> J["LLM judgement<br/>met / partial / not_met / unclear<br/>+ verbatim quotes"]
+    EV --> J["LLM answers 3 questions<br/>+ verbatim quotes<br/>(code sets level 0-5)"]
     J --> V{"Quotes found<br/>in the resume?"}
-    V -->|yes| S["Weighted score<br/>+ recommendation"]
-    V -->|no| D["Downgrade met to partial"]
+    V -->|no| D["Level 4-5 drops to 3"]
+    V -->|yes| C{"Level 4-5: does a quote<br/>show the experience?<br/>(separate LLM call)"}
+    C -->|yes| S["Weighted score<br/>+ recommendation"]
+    C -->|no| L["Level drops to 2<br/>and is flagged"]
     D --> S
+    L --> S
 ```
 
 ### Capabilities
@@ -191,8 +195,8 @@ flowchart LR
 
 ### Design choices
 
-- **The LLM classifies; code decides.** The LLM labels each requirement `met / partial / not_met / unclear` and quotes its evidence. Scores, tiers and ranking come from a fixed [`ScoringPolicy`](src/talent_agent/matching/scoring.py), so the same input always gives the same ranking, and you can tune the policy without editing prompts.
-- **Guards against hallucinated evidence.** Every quote is fuzzy-matched against the resume text. If a `met` rests only on quotes that can't be found, it is downgraded to `partial`. Each candidate gets an evidence-verification rate.
+- **The LLM classifies; code decides.** For each requirement, the LLM answers three fixed questions and quotes its evidence. The 0-5 evidence level follows from the answers in [`levels.py`](src/talent_agent/domain/levels.py). Scores, tiers and ranking come from a fixed [`ScoringPolicy`](src/talent_agent/matching/scoring.py), so the same input always gives the same ranking, and you can tune the policy without editing prompts.
+- **Guards against hallucinated evidence.** Every quote is fuzzy-matched against the resume text. If a `met` rests only on quotes that can't be found, it is downgraded to `partial`. A second, separate LLM call then checks that the quotes behind each high rating show the experience asked for. Each candidate gets an evidence-verification rate.
 - **Provider-agnostic.** The graph depends on an `Analyst` protocol and a `Store` protocol. Switching between Claude and OpenAI is a config change, and tests run against fakes.
 - **Idempotent ingestion.** Resumes are keyed by SHA-256. Re-uploading a file reuses its profile and chunks, so it costs no extra LLM calls.
 
@@ -205,6 +209,7 @@ recruit-manager/
 │   ├── logging_config.py
 │   ├── cli.py                  # `talent-agent` command
 │   ├── domain/schemas.py       # all Pydantic models (LLM output + workflow records)
+│   ├── domain/levels.py        # evidence levels 0-5 and how they map to met / partial / not_met
 │   ├── ingestion/              # document intelligence (no LLM)
 │   │   ├── loaders.py          #   PDF / DOCX / TXT → normalised text
 │   │   ├── sections.py         #   section detection, contact extraction (emails, phones)
@@ -223,7 +228,9 @@ recruit-manager/
 │   │   ├── postgres.py         # hybrid retrieval, persistence
 │   │   └── memory.py           # in-memory twin (tests/demos)
 │   ├── matching/
-│   │   ├── evidence.py         # quote verification
+│   │   ├── evidence.py         # quote verification (is it in the resume?)
+│   │   ├── support.py          # support check (does it show the experience?)
+│   │   ├── semantic_check.py   # meaning check (doing the work vs mentioning it)
 │   │   ├── scoring.py          # scoring policy, ranking, matrix
 │   │   ├── duplicates.py       # possible-duplicate flags, interview shortlist
 │   │   ├── title_check.py      # title fairness check (same work, different title)
@@ -258,9 +265,10 @@ recruit-manager/
 │       ├── assets/             # logo and icon (SVG)
 │       ├── views/              # the pages: hiring_overview.py, open/closed/upcoming_roles.py, about.py
 │       └── modules/            # overview.py, screening.py (open/closed roles, reports), upcoming.py
-├── tests/                      # offline test suite (fake LLM, in-memory store), 184 tests
+├── tests/                      # offline test suite (fake LLM, in-memory store), 231 tests
 ├── sample_data/                # sample job + 4 resumes; inbox/devops-architect: JD + 10 resumes;
 │                               #   title_fairness/: resume pairs that differ only in job title
+│                               #   semantic_check/: resumes that differ only in one line's meaning
 ├── scripts/
 │   ├── env.sh                  # self-contained local tools + helpers (ta_api, ta_ui, ta_ui_login, ta_test, ...)
 │   ├── launcher.sh             # starts/stops the API and web page (used by the Talentenza app)
@@ -380,7 +388,8 @@ All settings come from environment variables or `.env`. See [`.env.example`](.en
 | `EMBEDDING_MODEL` / `EMBEDDING_DIM` | `BAAI/bge-small-en-v1.5` / `384` | For OpenAI use `text-embedding-3-small` / `1536` |
 | `STORAGE_BACKEND` | `postgres` | `memory` for a no-database demo (nothing is persisted) |
 | `DATABASE_URL` | `postgresql+psycopg://talent:talent@localhost:5432/talent` | SQLAlchemy URL |
-| `RETRIEVAL_TOP_K` | `4` | Evidence passages retrieved per requirement per candidate |
+| `RETRIEVAL_TOP_K` | `6` | Evidence passages retrieved per requirement per candidate |
+| `EVIDENCE_SUPPORT_CHECK` | `true` | Second LLM call per candidate that checks whether the quotes behind level 4-5 ratings support the requirement. `false` saves time and cost |
 | `MAX_PARALLEL_LLM_CALLS` | `4` | Max concurrent graph branches. Lower it if you hit rate limits |
 | `INTERVIEW_TOP_N` | `3` | Candidates who get a tailored interview kit |
 | `QUESTIONS_PER_CANDIDATE` | `8` | Questions per tailored kit |
@@ -415,6 +424,7 @@ plus C·R local embedding lookups. Matching is batched into one call per candida
 | Semantic search | `uv run talent-agent search "led a Kafka migration"` | — |
 | Parse only (no LLM) | `uv run talent-agent parse resume.pdf` | — |
 | Title fairness check (no LLM) | `uv run talent-agent check-titles <report.json> <pairs.json>` | — |
+| Meaning check (no LLM) | `uv run talent-agent check-semantics <report.json> <expectations.json>` | — |
 | MCP (local) | `uv run talent-agent mcp` | stdio |
 | MCP (remote) | `uv run talent-agent mcp --transport http --port 8765` | http://localhost:8765/mcp |
 
@@ -834,22 +844,45 @@ curl -X POST http://localhost:8000/api/v1/evaluations \
 
 ## How matching and scoring work
 
-1. **Requirement extraction.** Each requirement gets an id (`R1`…), category, importance, optional `min_years`, and search keywords with synonyms.
-2. **Retrieval.** For every (candidate, requirement) pair, the query `description + keywords` runs against that candidate's chunks only:
+1. **Requirement extraction.** Each requirement gets an id (`R1`…), category, importance, optional `min_years`, and search keywords with synonyms. It also gets a subject, an **experience type** (hands-on, operational, building, design, leadership, knowledge, other), and examples of activities that count and don't count. The report shows these under *How the job was understood*.
+2. **Retrieval.** For every (candidate, requirement) pair, the query `description + keywords + activities that count` runs against that candidate's chunks only:
    - pgvector cosine ranking and PostgreSQL `ts_rank_cd` full-text ranking,
    - merged with **Reciprocal Rank Fusion** (k=60).
 
    Hybrid retrieval catches exact technology names (`k8s`, `RDS`) that embeddings can miss, as well as paraphrases that keywords miss.
-3. **Assessment.** One structured LLM call per candidate receives every requirement with its retrieved passages. It returns a status, a confidence, up to 3 verbatim quotes, and its reasoning, plus strengths, gaps and risks.
+3. **Assessment.** One structured LLM call per candidate receives every requirement with its retrieved passages. It returns the candidate's involvement (what they actually did), the answers to three questions, a confidence, up to 3 verbatim quotes, and its reasoning, plus strengths, gaps and risks.
+
+   1. *Subject:* is the work about the same subject, a comparable one, or neither?
+   2. *Activity:* is it the same kind of work, work near it, only a mention, or nothing?
+   3. *Depth:* are the scope, depth and years asked for all shown?
+
+   Fixed code turns the answers into an evidence level, so the same answers always give the same level:
+
+   | Level | Meaning | Credit | Status |
+   |---|---|---|---|
+   | 5 | Direct match: same kind of work, at the depth and years asked for | 100% | met |
+   | 4 | Same kind of work, smaller scope or fewer years | 80% | met |
+   | 3 | Same kind of work with a comparable subject | 50% | partial |
+   | 2 | Worked near it, but not the required work (e.g. taking notes or keeping records for others) | 25% | not_met |
+   | 1 | Incidental mention: unrelated activity (e.g. billing), or only listed as a skill | 10% | not_met |
+   | 0 | No evidence | 0% | not_met |
+
+   For knowledge requirements (e.g. "knowledge of employment law") a relevant certificate or course counts as
+   level 4; level 5 also needs the knowledge being used.
+
    The model judges **the work described, not job titles**: the same work under another title counts, and a
    matching title without matching work is not evidence. When a requirement asks for experience "as a [role]",
    the job-description step adds equivalent titles to its search keywords. See the [title fairness check](#title-fairness-check).
-4. **Verification.** Each quote is fuzzy-matched against the full resume (rapidfuzz `partial_ratio ≥ 90`). If a `met` has only unverified quotes, it becomes `partial` with confidence ≤ 0.4.
+4. **Verification**, in two steps. First, each quote is fuzzy-matched against the full resume (rapidfuzz `partial_ratio ≥ 90`). If a level 4-5 rating has only unverified quotes, it drops to level 3 with confidence ≤ 0.4.
+   Then a separate LLM call ([`support.py`](src/talent_agent/matching/support.py)) gets the quotes behind each remaining level 4-5 rating, without the
+   rating or the reasoning, and answers whether each one shows the experience asked for. If none does, the level drops to 2 and the report
+   flags it. Turn this off with `EVIDENCE_SUPPORT_CHECK=false`. In host-driven MCP mode the client's model does the judging, so this
+   second call isn't made.
 5. **Scoring** ([`ScoringPolicy`](src/talent_agent/matching/scoring.py)):
    - **Weights:** must-have = 3, nice-to-have = 1.
-   - **Credit per status:** met 1.0, partial 0.5, unclear 0.15, not_met 0.
+   - **Credit per evidence level:** see the table above. `unclear` (too vague to judge) earns 15%.
    - **Score** = 100 × earned / possible.
-   - **Must-have coverage** = share of must-haves met (partial counts as half).
+   - **Must-have coverage** = average credit of the must-haves (`unclear` counts as 0).
    - **Recommendation:**
      - `strong_yes`: score ≥ 80 and must-have coverage ≥ 90%
      - `yes`: score ≥ 65 and must-have coverage ≥ 75%
@@ -886,12 +919,39 @@ uv run talent-agent check-titles reports/_claude/devops-title-check/report.json 
   sample_data/title_fairness/devops-title-check/pairs.json
 ```
 
-The model's judgement can vary a little between runs, so run it again after changing a prompt.
+The model's judgement can vary between runs, so one run can't tell a title bias from chance. After changing a
+prompt, evaluate the role several times and look at the direction too: a gap that always favours the same title
+is a warning even when it is within the limit.
+
+### Meaning check
+
+Mentioning a skill is not the same as doing the work. This check uses
+[`sample_data/semantic_check/kubernetes-operations/`](sample_data/semantic_check/kubernetes-operations): a role
+that asks for "operational experience on Kubernetes" and 5 made-up resumes that are identical except for the
+name, contact details and the Kubernetes line:
+
+| Kubernetes line | Expected level |
+|---|---|
+| Operated production clusters | 5 |
+| Deployed services to clusters | 4 |
+| Developed applications that another team ran on Kubernetes | 2 |
+| Calculated the billing for clusters | 1 |
+| No mention | 0 |
+
+It passes when the levels fall in that order and the billing line stays at level 1 or lower. The command makes
+no AI calls; evaluating the role first does (in Claude test mode it sends the 5 made-up resumes to Anthropic):
+
+```bash
+cp -R sample_data/semantic_check/kubernetes-operations cloud_test_inputs/
+# click Refresh on Open roles, wait until the role is evaluated, then:
+uv run talent-agent check-semantics reports/_claude/kubernetes-operations/report.json \
+  sample_data/semantic_check/kubernetes-operations/expectations.json
+```
 
 ## Testing
 
 ```bash
-uv run pytest                 # offline: fake LLM, in-memory store, hashing embedder (184 tests)
+uv run pytest                 # offline: fake LLM, in-memory store, hashing embedder (231 tests)
 uv run pytest --cov=talent_agent
 uv run ruff check src tests
 ```
@@ -910,7 +970,8 @@ The Talentenza features are covered too:
 - close, reopen and the retention reminder; upcoming roles and activation;
 - the web pages, rendered in memory: login and logout, Overview, Open, Closed and Upcoming roles, About;
 - Claude test mode (sandbox, token handling and error handling, without calling Claude) and the page session used by the launcher;
-- the title fairness check: the sample pairs really differ only in title, and the pass/fail rules.
+- the title fairness check: the sample pairs really differ only in title, and the pass/fail rules;
+- evidence levels, the support check (including missing answers and older reports) and the meaning check.
 
 The S3 source has no tests yet; see [docs/s3-prerequisites.md](docs/s3-prerequisites.md).
 
