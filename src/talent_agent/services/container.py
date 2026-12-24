@@ -70,6 +70,7 @@ def build_container(settings: Settings, analyst: Analyst | None = None) -> Conta
         logger.info("LLM mode: %s (%s)", settings.effective_llm_provider, settings.resolved_llm_model)
     config = WorkflowConfig(
         retrieval_top_k=settings.retrieval_top_k,
+        support_check=settings.evidence_support_check,
         interview_top_n=settings.interview_top_n,
         questions_per_candidate=settings.questions_per_candidate,
         max_concurrency=settings.max_parallel_llm_calls,

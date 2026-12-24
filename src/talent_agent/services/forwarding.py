@@ -17,6 +17,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from talent_agent.domain.levels import level_label
 from talent_agent.domain.schemas import CandidateAssessment, EvaluationReport, InterviewKit, utcnow
 from talent_agent.ingestion.sections import extract_contacts
 
@@ -275,12 +276,19 @@ def build_review_pack(
         req = requirements.get(ra.requirement_id)
         importance = req.importance.value.replace("_", " ") if req else ""
         status = STATUS_TEXT.get(ra.status.value, ra.status.value)
-        text(f"{ra.requirement_id}  {status}  ({importance}, confidence {ra.confidence:.0%})", bold=True)
+        level = f", level {level_label(ra.level)}" if ra.level is not None else ""
+        text(
+            f"{ra.requirement_id}  {status}{level}  ({importance}, confidence {ra.confidence:.0%})", bold=True
+        )
         if req:
             text(req.description, color=GREY, size=9)
         for e in ra.evidence:
             mark = "verified" if e.verified else "not verified"
+            if e.supports is not None:
+                mark += ", supports the requirement" if e.supports else ", does not support the requirement"
             text(f'  "{e.quote}"  [{mark}]', size=9)
+        if ra.flag:
+            text(f"  {ra.flag}", size=9, color=AMBER)
         if not ra.evidence and ra.reasoning:
             text(f"  {ra.reasoning}", size=9)
         pdf.ln(1.5)

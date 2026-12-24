@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from functools import partial
 
-from talent_agent.domain.schemas import CandidateRecord, InterviewKit
+from talent_agent.domain.schemas import CandidateRecord, InterviewKit, QuoteCheck
 from talent_agent.graph.state import AssessTask, IngestTask, InterviewTask, WorkflowState
 from talent_agent.ingestion import parse_resume
 from talent_agent.llm.analyst import Analyst
@@ -27,7 +28,8 @@ class IncompleteAssessmentError(RuntimeError):
 
 @dataclass
 class WorkflowConfig:
-    retrieval_top_k: int = 4
+    retrieval_top_k: int = 6
+    support_check: bool = True  # a second LLM call per candidate, see matching/support.py
     interview_top_n: int = 3
     questions_per_candidate: int = 8
     role_questions: int = 6
@@ -89,7 +91,8 @@ class Nodes:
         try:
             evidence = gather_evidence(self.store, job, candidate.candidate_id, self.config.retrieval_top_k)
             batch = self._complete_assessment(job, candidate, evidence)
-            return {"assessments": [score_candidate(self.store, job, candidate, batch, self.policy)]}
+            checker = partial(self._complete_support, job, candidate) if self.config.support_check else None
+            return {"assessments": [score_candidate(self.store, job, candidate, batch, self.policy, checker)]}
         except Exception as exc:
             logger.exception("Failed to assess %s", candidate.profile.full_name)
             return {"errors": [f"{ASSESSMENT_FAILED} {candidate.profile.full_name}: {exc}"]}
@@ -112,6 +115,26 @@ class Nodes:
             )
         raise IncompleteAssessmentError(
             f"the AI did not judge {len(missing)} of {len(expected)} requirements ({', '.join(missing)})"
+        )
+
+    def _complete_support(self, job, candidate, items) -> list[QuoteCheck]:
+        """Ask again if a quote got no verdict; an unchecked quote must never look like a checked one."""
+        expected = {i.quote_id for i in items}
+        missing: list[str] = []
+        for attempt in range(1, ASSESS_ATTEMPTS + 1):
+            checks = self.analyst.check_support(job, items).checks
+            missing = sorted(expected - {c.quote_id for c in checks})
+            if not missing:
+                return checks
+            logger.warning(
+                "%s: no support verdict for %s (attempt %d of %d)",
+                candidate.profile.full_name,
+                ", ".join(missing),
+                attempt,
+                ASSESS_ATTEMPTS,
+            )
+        raise IncompleteAssessmentError(
+            f"the AI did not check {len(missing)} of {len(expected)} quotes ({', '.join(missing)})"
         )
 
     # 4. Deterministic scoring and ranking ------------------------------------------------

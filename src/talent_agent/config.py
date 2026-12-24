@@ -52,7 +52,10 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://talent:talent@localhost:5432/talent"
 
     # Workflow tuning
-    retrieval_top_k: int = Field(default=4, ge=1, le=20)
+    retrieval_top_k: int = Field(default=6, ge=1, le=20)
+    # A second, separate LLM call per candidate: do the quotes behind a high rating (level 4-5) really show
+    # the experience asked for? Turn off to save time and cost (matching/support.py).
+    evidence_support_check: bool = True
     max_parallel_llm_calls: int = Field(default=4, ge=1, le=32)
     interview_top_n: int = Field(default=3, ge=0, le=50)
     questions_per_candidate: int = Field(default=8, ge=1, le=30)
@@ -111,6 +114,7 @@ class Settings(BaseSettings):
                 self.embedding_provider,
                 self.embedding_model,
                 self.retrieval_top_k,
+                self.evidence_support_check,
                 self.interview_top_n,
                 self.questions_per_candidate,
             )

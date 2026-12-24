@@ -146,6 +146,41 @@ def check_titles(
     raise typer.Exit(0 if all(r.passed for r in results) else 1)
 
 
+@app.command("check-semantics")
+def check_semantics_command(
+    report: Path = typer.Argument(..., help="A saved report.json, e.g. reports/<role>/report.json."),
+    expectations: Path = typer.Argument(..., help="The file that says which order to expect."),
+) -> None:
+    """Meaning check: doing the work must score above only mentioning it.
+
+    Reads a report that was already produced; calls no AI. Exit code 1 if the check fails."""
+    from talent_agent.domain.levels import level_label
+    from talent_agent.domain.schemas import EvaluationReport
+    from talent_agent.matching.semantic_check import SemanticCheckConfig, check_semantics
+
+    data = EvaluationReport.model_validate_json(report.read_text(encoding="utf-8"))
+    config = SemanticCheckConfig.model_validate_json(expectations.read_text(encoding="utf-8"))
+    try:
+        requirement, results = check_semantics(data, config)
+    except ValueError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(1) from None
+
+    table = Table(title=f"Meaning check: {requirement.id} {requirement.description}")
+    for column in ("Resume line", "Expected", "Level given", "Score", "Result"):
+        table.add_column(column)
+    for r in results:
+        table.add_row(
+            r.step.label,
+            str(r.step.expected_level),
+            level_label(r.level) or "-",
+            "-" if r.score is None else f"{r.score:.1f}",
+            f"[red]FAIL[/red] {'; '.join(r.problems)}" if r.problems else "[green]PASS[/green]",
+        )
+    Console().print(table)
+    raise typer.Exit(1 if any(r.problems for r in results) else 0)
+
+
 @app.command()
 def search(query: str, k: int = 8) -> None:
     """Hybrid semantic search over all indexed resumes."""

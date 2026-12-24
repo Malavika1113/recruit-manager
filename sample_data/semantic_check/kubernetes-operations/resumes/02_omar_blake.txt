@@ -1,0 +1,22 @@
+Omar Blake
+Cloud Engineer
+omar.blake@example.com | +44 20 7946 0412
+
+SUMMARY
+Cloud engineer with 6 years of experience in infrastructure teams.
+
+EXPERIENCE
+Cloud Engineer, Fabrikam Online (2020 - Present)
+- Deployed 15 services to Kubernetes clusters run by the platform team.
+- Managed AWS networks and databases with Terraform modules.
+- Set up Prometheus and Grafana alerts for the production shop.
+
+Systems Engineer, Tailwind Traders (2018 - 2020)
+- Wrote Python scripts to automate server patching and backups.
+- Maintained Linux servers and documented recovery procedures.
+
+SKILLS
+AWS, Terraform, Prometheus, Grafana, Python, Linux
+
+EDUCATION
+BSc Computer Science, University of Bristol (2018)
