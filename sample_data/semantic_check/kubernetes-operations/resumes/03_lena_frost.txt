@@ -1,0 +1,22 @@
+Lena Frost
+Cloud Engineer
+lena.frost@example.com | +44 20 7946 0413
+
+SUMMARY
+Cloud engineer with 6 years of experience in infrastructure teams.
+
+EXPERIENCE
+Cloud Engineer, Fabrikam Online (2020 - Present)
+- Developed Python web applications that another team ran on Kubernetes.
+- Managed AWS networks and databases with Terraform modules.
+- Set up Prometheus and Grafana alerts for the production shop.
+
+Systems Engineer, Tailwind Traders (2018 - 2020)
+- Wrote Python scripts to automate server patching and backups.
+- Maintained Linux servers and documented recovery procedures.
+
+SKILLS
+AWS, Terraform, Prometheus, Grafana, Python, Linux
+
+EDUCATION
+BSc Computer Science, University of Bristol (2018)

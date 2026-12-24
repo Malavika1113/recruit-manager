@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from talent_agent.domain.levels import with_level
 from talent_agent.domain.schemas import (
     CandidateAssessment,
     CandidateRecord,
@@ -26,19 +27,19 @@ class ScoringPolicy:
     importance_weights: dict[Importance, float] = field(
         default_factory=lambda: {Importance.must_have: 3.0, Importance.nice_to_have: 1.0}
     )
-    status_credit: dict[MatchStatus, float] = field(
-        default_factory=lambda: {
-            MatchStatus.met: 1.0,
-            MatchStatus.partial: 0.5,
-            MatchStatus.unclear: 0.15,
-            MatchStatus.not_met: 0.0,
-        }
+    # Share of a requirement's points earned per evidence level (domain/levels.py)
+    level_credit: dict[int, float] = field(
+        default_factory=lambda: {5: 1.0, 4: 0.8, 3: 0.5, 2: 0.25, 1: 0.1, 0: 0.0}
     )
+    unclear_credit: float = 0.15
     strong_yes_score: float = 80
     yes_score: float = 65
     maybe_score: float = 45
     strong_yes_must_have: float = 0.9
     yes_must_have: float = 0.75
+
+    def credit(self, a: RequirementAssessment) -> float:
+        return self.unclear_credit if a.level is None else self.level_credit[a.level]
 
 
 def _align(job: JobRequirements, batch: RequirementAssessmentBatch) -> list[RequirementAssessment]:
@@ -64,14 +65,14 @@ def build_assessment(
     policy: ScoringPolicy | None = None,
 ) -> CandidateAssessment:
     policy = policy or ScoringPolicy()
-    assessments = _align(job, batch)
+    assessments = [with_level(a) for a in _align(job, batch)]
     by_id = {a.requirement_id: a for a in assessments}
 
     earned = possible = 0.0
     must_earned = must_total = 0.0
     for req in job.requirements:
         weight = policy.importance_weights[req.importance]
-        credit = policy.status_credit[by_id[req.id].status]
+        credit = policy.credit(by_id[req.id])
         earned += weight * credit
         possible += weight
         if req.importance == Importance.must_have:

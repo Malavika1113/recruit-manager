@@ -272,10 +272,11 @@ def submit_candidate_assessment(
 ) -> str:
     """HOST-DRIVEN step 3b. Submit your per-requirement judgement for one candidate.
 
-    One entry per requirement id with status met | partial | not_met | unclear, confidence 0-1,
-    0-3 evidence quotes copied VERBATIM from the resume, and short reasoning; plus strengths, gaps and
-    risks. Include `profile` when get_candidate_evidence said needs_profile. The server verifies every
-    quote against the resume (unverifiable 'met' claims are downgraded) and scores deterministically.
+    One entry per requirement id with evidence level 0-5, involvement (what the candidate actually did),
+    status met | partial | not_met | unclear (follows from the level), confidence 0-1, 0-3 evidence
+    quotes copied VERBATIM from the resume, and short reasoning; plus strengths, gaps and risks.
+    Include `profile` when get_candidate_evidence said needs_profile. The server verifies every quote
+    against the resume (unverifiable 'met' claims are downgraded) and scores deterministically.
     You may resubmit a candidate to correct it.
     """
     result = get_container().host.submit_assessment(evaluation_id, candidate_id, assessment, profile)

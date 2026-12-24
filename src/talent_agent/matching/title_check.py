@@ -2,7 +2,7 @@
 
 Compares pairs of resumes in a saved report whose work history is identical and whose job titles differ
 (see ``sample_data/title_fairness/``). A pair passes when the scores are within ``max_score_gap`` points
-and the recommendation is the same. Requirements whose status differs are listed to help explain a gap.
+and the recommendation is the same. Requirements whose status or level differs are listed to help explain a gap.
 
 Offline: it only reads a report that was already produced; it calls no AI.
 """
@@ -55,9 +55,9 @@ def check_title_pairs(ranking: list[CandidateAssessment], config: TitleCheckConf
         if missing:
             results.append(PairResult(pair=pair, passed=False, missing=missing))
             continue
-        statuses = {r.requirement_id: r.status for r in second.assessments}
+        judged = {r.requirement_id: (r.status, r.level) for r in second.assessments}
         differing = [
-            r.requirement_id for r in first.assessments if statuses.get(r.requirement_id) != r.status
+            r.requirement_id for r in first.assessments if judged.get(r.requirement_id) != (r.status, r.level)
         ]
         result = PairResult(
             pair=pair,

@@ -9,6 +9,7 @@ from urllib.parse import quote
 import pandas as pd
 import streamlit as st
 
+from talent_agent.domain.levels import EXPERIENCE_TEXT, level_label
 from talent_agent.ui import login
 from talent_agent.ui.common import api, safe
 
@@ -370,6 +371,39 @@ def _duplicate_pairs(ranking: list[dict]) -> list[tuple[tuple[str, str], tuple[s
     return pairs
 
 
+def _quote_badge(e: dict) -> str:
+    if not e["verified"]:
+        return "⚠ unverified"
+    if e.get("supports") is None:  # not checked, or a report from before the support check
+        return "✔ verified"
+    note = f": {safe(e['support_note'])}" if e.get("support_note") else ""
+    return ("✔ verified · ✅ supports" if e["supports"] else "✔ verified · ⚠ does not support") + note
+
+
+def _job_understanding(requirements: list[dict]) -> None:
+    """What kind of experience the AI thinks the job asks for, so a person can check it."""
+    if not any(r.get("experience_type") for r in requirements):
+        return  # saved before this existed
+    with st.expander("How the job was understood"):
+        st.caption("Check this first: every rating below is judged against it.")
+        st.dataframe(
+            pd.DataFrame(
+                [
+                    {
+                        "Requirement": f"{r['id']}: {r['description']}",
+                        "Experience asked for": EXPERIENCE_TEXT.get(r.get("experience_type"), "-"),
+                        "Subject": r.get("subject", ""),
+                        "Counts, e.g.": "; ".join(r.get("accepted_activities", [])),
+                        "Does not count, e.g.": "; ".join(r.get("excluded_activities", [])),
+                    }
+                    for r in requirements
+                ]
+            ),
+            hide_index=True,
+            width="stretch",
+        )
+
+
 def render_report(eid: str, key: str, read_only: bool = False) -> None:
     """Full report for one evaluation. ``key`` keeps widget ids unique when shown in several tabs."""
     data = api("GET", f"/api/v1/evaluations/{eid}").json()
@@ -445,6 +479,8 @@ def render_report(eid: str, key: str, read_only: bool = False) -> None:
                 + "\n".join(f"- {safe(d)}" for d in comp["narrative"]["hiring_considerations"])
             )
 
+        _job_understanding(job["requirements"])
+
         st.subheader("Requirement matrix")
         matrix_rows = []
         for rid, row in comp["matrix"].items():
@@ -453,7 +489,10 @@ def render_report(eid: str, key: str, read_only: bool = False) -> None:
                 "Importance": reqs[rid]["importance"].replace("_", " "),
             }
             for a in ranking:
-                entry[labels[a["candidate_id"]]] = STATUS_ICON[row[a["candidate_id"]]]
+                level = next((x.get("level") for x in a["assessments"] if x["requirement_id"] == rid), None)
+                entry[labels[a["candidate_id"]]] = STATUS_ICON[row[a["candidate_id"]]] + (
+                    f" {level}/5" if level is not None else ""
+                )
             matrix_rows.append(entry)
         st.dataframe(pd.DataFrame(matrix_rows), hide_index=True, width="stretch")
 
@@ -471,15 +510,19 @@ def render_report(eid: str, key: str, read_only: bool = False) -> None:
                 st.markdown("**Gaps:** " + "; ".join(safe(g) for g in a["gaps"]))
                 st.markdown("**To verify:** " + "; ".join(safe(r) for r in a["risks"]))
                 for ra in a["assessments"]:
+                    level = level_label(ra.get("level"))
+                    did = f" ({safe(ra['involvement'])})" if ra.get("involvement") else ""
                     st.markdown(
                         f"{STATUS_ICON[ra['status']]} **{safe(ra['requirement_id'])}** "
                         f"{safe(reqs[ra['requirement_id']]['description'])} · "
-                        f"confidence {ra['confidence']:.0%}  \n"
+                        + (f"**{level}**{did} · " if level else "")
+                        + f"confidence {ra['confidence']:.0%}  \n"
                         f"_{safe(ra['reasoning'])}_"
                     )
+                    if ra.get("flag"):
+                        st.warning(safe(ra["flag"]))
                     for e in ra["evidence"]:
-                        badge = "✔ verified" if e["verified"] else "⚠ unverified"
-                        st.markdown(f"> {safe(e['quote'])}  \n> _{badge}_")
+                        st.markdown(f"> {safe(e['quote'])}  \n> _{_quote_badge(e)}_")
                 if not read_only:
                     _forward_panel(eid, key, job["title"], a, forwards)
 

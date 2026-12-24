@@ -224,6 +224,39 @@ def test_password_hash_round_trip():
 # ------------------------------------------------------------------------------- duplicates
 
 
+def test_report_shows_levels_job_understanding_and_unsupported_quotes(fake_api, monkeypatch):
+    from talent_agent.domain.schemas import ExperienceType
+
+    report, _ = fake_api
+    changed = report.model_copy(deep=True)
+    req = changed.job.requirements[0]
+    req.experience_type, req.subject = ExperienceType.operational, "Python"
+    req.excluded_activities = ["reported licence costs"]
+    judged = next(a for a in changed.comparison.ranking[0].assessments if a.evidence)
+    judged.level, judged.involvement, judged.flag = 2, "costs only", "Lowered from level 5 to 2."
+    judged.evidence[0].supports, judged.evidence[0].support_note = False, "shows costs"
+    original = screening.api
+
+    def api(method: str, path: str, **kwargs) -> httpx.Response:
+        response = original(method, path, **kwargs)
+        if path == f"/api/v1/evaluations/{report.evaluation_id}":
+            body = response.json() | {"report": changed.model_dump(mode="json")}
+            return httpx.Response(200, json=body, request=response.request)
+        return response
+
+    monkeypatch.setattr(screening, "api", api)
+    at = open_roles_app()
+
+    assert not at.exception
+    text = "\n".join(m.value for m in at.markdown)
+    assert "2/5: near it, but not the required work" in text and "costs only" in text
+    assert "does not support: shows costs" in text
+    assert any("Lowered from level 5" in w.value for w in at.warning)
+    assert any("How the job was understood" in e.label for e in at.expander)
+    tables = [d.value for d in at.dataframe]
+    assert any("Does not count, e.g." in t.columns for t in tables)
+
+
 def test_report_flags_possible_duplicates(fake_api, monkeypatch):
     from talent_agent.domain.schemas import DuplicateMatch
 
